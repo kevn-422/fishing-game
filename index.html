@@ -1,0 +1,2688 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>전국 고속도로 3D 하이웨이 - Three.js AAA 드라이빙</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="css/styles.css">
+
+<style id="highway-vms-style">
+  /* 안내전광판(VMS)은 화면 오버레이에 띄우지 않고 실제 3D 고속도로 표지판에 표시 */
+  #highwayVmsBoard {
+    display:none !important;
+  }
+</style>
+
+<style id="season-weather-style">
+  #seasonWeatherPanel { color:#e2e8f0; }
+  #seasonWeatherPanel button {
+    border:1px solid rgba(125,211,252,.35); border-radius:9px;
+    padding:7px 11px; background:rgba(8,47,73,.65);
+    color:#bae6fd; font-size:11px; font-weight:900;
+  }
+  #seasonWeatherPanel button:hover { background:rgba(14,116,144,.45); }
+  #seasonWeatherPanel .season-chip {
+    border:1px solid rgba(148,163,184,.25); border-radius:999px;
+    padding:3px 8px; font-size:10px; font-weight:900;
+    background:rgba(15,23,42,.75);
+  }
+  #seasonWeatherOverlay {
+    position:absolute; inset:0; z-index:4; overflow:hidden;
+    pointer-events:none; opacity:0; transition:opacity 1.2s ease;
+  }
+  #seasonWeatherOverlay.active { opacity:1; }
+  #seasonWeatherOverlay[data-weather="rain"] {
+    background-image:repeating-linear-gradient(105deg, transparent 0 17px, rgba(186,230,253,.30) 18px, transparent 20px 31px);
+    background-size:100% 100%; animation:seasonRain .42s linear infinite; opacity:.55;
+  }
+  #seasonWeatherOverlay[data-weather="snow"] {
+    background-image:radial-gradient(circle,rgba(255,255,255,.95) 1.4px,transparent 2px),radial-gradient(circle,rgba(219,234,254,.8) 1.8px,transparent 2.5px);
+    background-size:43px 43px,71px 71px; animation:seasonSnow 7s linear infinite; opacity:.7;
+  }
+  #seasonWeatherOverlay[data-weather="fog"] {
+    background:linear-gradient(180deg,rgba(203,213,225,.20),rgba(226,232,240,.38),rgba(148,163,184,.14));
+    animation:seasonFog 8s ease-in-out infinite alternate; opacity:.75;
+  }
+  #seasonWeatherOverlay[data-weather="sunny"] {
+    background:radial-gradient(ellipse at 50% 0%,rgba(253,224,71,.17),transparent 65%); opacity:.8;
+  }
+  #seasonWeatherOverlay[data-weather="cloudy"] {
+    background:linear-gradient(180deg,rgba(148,163,184,.14),transparent 75%); opacity:.65;
+  }
+  @keyframes seasonRain { from{background-position:0 0} to{background-position:-35px 100px} }
+  @keyframes seasonSnow { from{background-position:0 -30px,20px -80px} to{background-position:35px 240px,-30px 180px} }
+  @keyframes seasonFog { from{transform:translateX(-3%);opacity:.35} to{transform:translateX(3%);opacity:.8} }
+  @media(prefers-reduced-motion:reduce) { #seasonWeatherOverlay { animation:none!important; } }
+</style>
+
+
+
+
+<style id="world-garage-market-road-style">
+.wgm-btn{border:1px solid #64748b;background:#1e293b;color:#e2e8f0;border-radius:10px;padding:7px 10px;font-size:11px;font-weight:900;cursor:pointer;transition:.15s}
+.wgm-btn:hover{filter:brightness(1.2);transform:translateY(-1px)}
+.wgm-modal{position:fixed;inset:0;z-index:9990;background:rgba(2,6,23,.88);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:16px}
+.wgm-modal.show{display:flex}
+.wgm-card{width:min(960px,100%);max-height:90vh;overflow:auto;background:linear-gradient(145deg,#0f172a,#111827);border:1px solid #475569;border-radius:22px;padding:20px;box-shadow:0 24px 90px #000b;color:#e2e8f0}
+.wgm-card h2{font-size:22px;font-weight:1000;color:#f8fafc;margin:0}
+.wgm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.wgm-item{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:13px;display:flex;flex-direction:column;gap:7px}
+.wgm-item strong{color:#f8fafc;font-size:14px}.wgm-muted{color:#94a3b8;font-size:11px;line-height:1.5}
+.wgm-input{width:100%;background:#020617;border:1px solid #475569;border-radius:10px;padding:10px;color:#f8fafc;font-size:13px;outline:none}
+.wgm-input:focus{border-color:#38bdf8}
+.wgm-primary{background:linear-gradient(90deg,#0891b2,#2563eb);color:white;border:0;border-radius:10px;padding:10px 13px;font-size:12px;font-weight:900;cursor:pointer}
+.wgm-good{color:#86efac}.wgm-warn{color:#fcd34d}
+@media(max-width:700px){.wgm-card{padding:14px}.wgm-card h2{font-size:18px}}
+</style>
+
+
+<style id="resident-system-style">
+  #residentToast{position:fixed;z-index:10020;left:50%;bottom:18px;transform:translate(-50%,10px);opacity:0;pointer-events:none;padding:9px 14px;border:1px solid rgba(163,230,53,.55);border-radius:13px;background:rgba(15,23,42,.96);color:#ecfccb;font:900 12px system-ui;transition:.2s;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
+  #residentToast.show{opacity:1;transform:translate(-50%,0)}
+  .resident-modal{position:fixed;inset:0;z-index:10010;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(2,6,23,.86);backdrop-filter:blur(7px)}
+  .resident-modal.show{display:flex}
+  .resident-card{width:min(900px,100%);max-height:90vh;overflow:auto;padding:20px;border:1px solid rgba(163,230,53,.45);border-radius:22px;background:linear-gradient(145deg,#0f172a,#111827);color:#e2e8f0;box-shadow:0 24px 90px #000b}
+  .resident-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  .resident-tile{padding:12px;border:1px solid #334155;border-radius:14px;background:rgba(30,41,59,.9)}
+  .resident-btn{padding:8px 11px;border:1px solid #65a30d;border-radius:10px;background:linear-gradient(90deg,#3f6212,#4d7c0f);color:#f7fee7;font-size:11px;font-weight:900;cursor:pointer}
+  .resident-btn:disabled{opacity:.45;cursor:not-allowed}
+  .resident-muted{font-size:11px;line-height:1.5;color:#94a3b8}
+  .resident-dialog{padding:14px;border:1px solid rgba(56,189,248,.3);border-radius:14px;background:rgba(8,47,73,.35)}
+  @media(max-width:640px){.resident-card{padding:13px}}
+</style>
+
+
+<style id="highway-expansion-pack-style">
+#highwayExpansionPanel{position:absolute;z-index:44;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:7px;max-width:min(560px,calc(100% - 24px));pointer-events:auto}
+#highwayExpansionPanel button{border:1px solid rgba(245,208,138,.34);background:rgba(8,13,26,.86);backdrop-filter:blur(10px);color:#fef3c7;border-radius:11px;padding:7px 11px;font-size:11px;font-weight:900;box-shadow:0 6px 18px #0007}
+#highwayExpansionPanel button:hover{filter:brightness(1.2);border-color:rgba(245,208,138,.7)}
+#highwayTunnelOverlay{position:absolute;inset:0;z-index:22;pointer-events:none;opacity:0;transition:opacity .8s;background:linear-gradient(180deg,rgba(2,6,23,.97) 0%,rgba(15,23,42,.72) 13%,transparent 35%,transparent 72%,rgba(2,6,23,.38) 100%);}
+#highwayTunnelOverlay.active{opacity:1}
+#highwayTunnelOverlay:before{content:'';position:absolute;inset:0 7%;border-left:clamp(12px,3vw,38px) solid rgba(2,6,23,.82);border-right:clamp(12px,3vw,38px) solid rgba(2,6,23,.82);box-shadow:inset 0 0 65px #020617;}
+#highwayTunnelLabel{position:absolute;top:13%;left:50%;transform:translateX(-50%);padding:7px 14px;border:1px solid rgba(245,208,138,.45);border-radius:999px;background:#0f172ad9;color:#fef3c7;font-size:11px;font-weight:950;letter-spacing:.08em;white-space:nowrap}
+#highwayNightOverlay{position:absolute;inset:0;z-index:20;pointer-events:none;opacity:0;display:none}
+#highwayTimeChip{position:absolute;z-index:43;right:12px;bottom:12px;padding:6px 10px;border:1px solid rgba(245,208,138,.32);border-radius:10px;background:rgba(8,13,26,.85);backdrop-filter:blur(10px);color:#fef3c7;font-size:11px;font-weight:900;pointer-events:none}
+#highwayNewsToast{position:absolute;z-index:46;top:12px;left:50%;transform:translate(-50%,-12px);width:min(560px,calc(100% - 24px));padding:10px 14px;border:1px solid #38bdf8;border-radius:13px;background:rgba(8,47,73,.96);color:#e0f2fe;box-shadow:0 8px 24px #0008;opacity:0;transition:.25s;pointer-events:none;text-align:center;font-size:12px;font-weight:900}
+#highwayNewsToast.show{opacity:1;transform:translate(-50%,0)}
+#highwayNewsModal{display:none;position:absolute;inset:0;z-index:70;background:#020617d9;align-items:center;justify-content:center;padding:16px}
+#highwayNewsModal.show{display:flex}
+#highwayNewsCard{width:min(520px,100%);max-height:80%;overflow:auto;border:1px solid #38bdf8;border-radius:18px;background:linear-gradient(145deg,#0f172a,#082f49);padding:18px;color:#e0f2fe;box-shadow:0 20px 60px #000b}
+#highwayNewsList{display:grid;gap:9px;margin:14px 0}
+.highway-news-item{padding:10px;border:1px solid #334155;border-radius:11px;background:#0f172acc;font-size:12px;line-height:1.55}
+</style>
+
+
+<style id="highway-wide-ui-layout">
+  body { width:100%; }
+  #canvasContainer, header, #weatherPanel, #seasonWeatherPanel, #randomEventPanel {
+    width:100%;
+    max-width:960px !important;
+  }
+  @media (max-width:768px) {
+    body { padding-left:6px; padding-right:6px; }
+  }
+</style>
+
+</head>
+<body class="flex flex-col justify-between items-center p-2 md:p-4 select-none">
+
+  <!-- PORTRAIT / MOBILE WARNING OVERLAY -->
+  <div id="portraitWarning" class="hidden fixed inset-0 bg-slate-950 z-50 flex flex-col items-center justify-center p-6 text-center pointer-events-auto">
+    <div class="w-16 h-16 bg-amber-500/20 text-amber-400 rounded-2xl flex items-center justify-center mb-4 border border-amber-500/30 text-3xl">
+      <i class="fa-solid fa-desktop"></i>
+    </div>
+    <h2 class="text-xl font-bold text-white mb-2">PC 키보드 전용 / 가로 화면 모드</h2>
+    <p class="text-sm text-slate-400 max-w-md">
+      이 게임은 PC 키보드(방향키 / WASD) 전용으로 제작되었습니다. 화면을 가로로 전환하거나 PC 브라우저에서 플레이해 주세요!
+    </p>
+  </div>
+
+  <!-- MAIN HUD & TOP ROUTE BAR -->
+  <header class="relative w-full max-w-[960px] bg-slate-900/90 border border-slate-700/80 rounded-2xl p-2.5 shadow-2xl backdrop-blur-md flex flex-col gap-2 z-[60]">
+    <div class="flex justify-between items-center px-2">
+      <!-- Active Route & Distance -->
+      <div class="flex items-center gap-3">
+        <span id="routeBadge" class="bg-gradient-to-r from-blue-600 to-cyan-600 text-xs md:text-sm font-black px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1.5 shadow-lg shadow-blue-500/20">
+          <i class="fa-solid fa-route"></i> <span id="currentRouteTitle">서울 ➔ 거제</span>
+        </span>
+        <span class="text-slate-300 text-xs md:text-sm font-arcade">
+          남은거리: <strong id="distRemaining" class="text-amber-400 font-bold text-sm md:text-base">400km</strong>
+        </span>
+      </div>
+
+      <!-- Live Location Banner -->
+      <div class="hidden sm:flex items-center gap-2 bg-slate-800/80 px-3 py-1 rounded-xl border border-slate-700/60 text-xs text-slate-300">
+        <i class="fa-solid fa-location-dot text-cyan-400"></i>
+        <span>현재 구간:</span>
+        <strong id="currentSegmentText" class="text-cyan-300 font-bold">서울 ➔ 수원</strong>
+      </div>
+
+      <!-- Right HUD Stats -->
+      <div class="flex items-center gap-2 md:gap-3 flex-wrap justify-end">
+        <div class="flex items-center gap-1.5 whitespace-nowrap min-w-max shrink-0 bg-emerald-500/20 border border-emerald-400/50 px-2.5 py-1 rounded-xl text-emerald-300 font-arcade text-xs md:text-sm shadow-md" title="보유 현금 (달릴수록 자동 적립 · 초기 50만원)">
+          <i class="fa-solid fa-won-sign text-emerald-400"></i>
+          <span id="hudMoneyKRW" class="font-bold whitespace-nowrap">500,000원</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 whitespace-nowrap min-w-max shrink-0 bg-amber-500/20 border border-amber-500/40 px-2.5 py-1 rounded-xl text-amber-300 font-arcade text-xs md:text-sm shadow-md">
+          <i class="fa-solid fa-coins text-amber-400"></i>
+          <span id="hudCoins" class="font-bold whitespace-nowrap">0</span>
+        </div>
+
+        <div id="livesContainer" class="flex gap-1.5 text-red-500 text-sm md:text-base">
+          <i class="fa-solid fa-heart"></i>
+          <i class="fa-solid fa-heart"></i>
+          <i class="fa-solid fa-heart"></i>
+        </div>
+
+        <div class="min-w-[105px] bg-slate-950/80 border border-emerald-500/40 rounded-lg px-2 py-1">
+          <div class="flex justify-between gap-2 text-[10px] font-bold mb-1">
+            <span id="fuelLabel" class="text-emerald-300">연료</span>
+            <span id="fuelValue" class="text-white">100%</span>
+          </div>
+          <div class="h-2 bg-slate-700 rounded-full overflow-hidden">
+            <div id="fuelBar" class="h-full bg-emerald-400 rounded-full" style="width:100%"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap justify-end">
+          <button id="openCar3dShopHeaderBtn" type="button" class="rounded-xl border border-amber-300/45 bg-gradient-to-r from-amber-500/20 to-yellow-500/15 px-2.5 py-1.5 text-xs font-black text-amber-100 hover:brightness-125 transition">🏎️ 3D 차량</button>
+          <button id="openAiDuelHeaderBtn" type="button" class="rounded-xl border border-rose-400/45 bg-rose-500/15 px-2.5 py-1.5 text-xs font-black text-rose-200 hover:bg-rose-500/25 transition">🏁 AI 대결</button>
+          <button id="openSeasonChampionshipBtn" type="button" class="rounded-xl border border-amber-400/35 bg-slate-800/80 px-2.5 py-1.5 text-xs font-black text-amber-200 hover:bg-slate-700/80 transition">🏆 시즌</button>
+          <button id="toggleViewModeBtn" type="button" class="rounded-xl border border-sky-400/50 bg-sky-500/15 px-2.5 py-1.5 text-xs font-black text-sky-200 hover:bg-sky-500/25 transition" title="기존 2D 화면과 Three.js 3D 화면을 전환합니다">🧊 3D 모드</button>
+
+          <div class="lux-hub-wrap">
+            <button id="toggleLuxHubBtn" type="button" class="rounded-xl border border-amber-300/45 bg-slate-800/90 px-3 py-1.5 text-xs font-black text-amber-100 hover:bg-slate-700/90 transition flex items-center gap-1.5">
+              <span>✨ 시티·확장 허브</span>
+              <span class="text-[10px] opacity-75">▾</span>
+            </button>
+            <div id="luxHubMenu" class="lux-hub-menu" role="menu" aria-label="확장 기능 허브">
+              <div class="flex items-center justify-between border-b border-amber-300/20 pb-2 mb-2.5">
+                <span class="text-[11px] font-black tracking-wider text-amber-200">HIGHWAY CONCIERGE HUB</span>
+                <span class="text-[10px] text-slate-400">전체 메뉴</span>
+              </div>
+              <div class="lux-hub-grid">
+                <button id="openRouletteHubBtn" type="button" class="rounded-xl border border-yellow-300/55 bg-gradient-to-r from-amber-500/25 to-rose-500/20 font-black text-amber-100">🎰 일일 룰렛 (1일1회)</button>
+                <button id="openFreightModalBtn" type="button" class="rounded-xl border border-amber-400/50 bg-amber-500/20 font-black text-amber-200">📦 VIP 특송 의뢰</button>
+                <button id="openInvestModalBtn" type="button" class="rounded-xl border border-emerald-400/50 bg-emerald-500/20 font-black text-emerald-200">📈 휴게소 투자</button>
+                <button id="openDrivingRecordsBtn" type="button" class="rounded-xl border border-cyan-400/35 bg-cyan-500/15 font-black text-cyan-200">📋 주행기록판</button>
+                <button id="openTrafficControlRoomBtn" type="button" class="rounded-xl border border-sky-400/35 bg-sky-500/15 font-black text-sky-200">🚨 교통상황실</button>
+                <button id="openResidentSystemBtn" type="button" class="rounded-xl border border-lime-400/35 bg-lime-500/15 font-black text-lime-200">🏙️ 주민센터</button>
+                <button id="openCrossCountryBtn" type="button" class="rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/15 font-black text-fuchsia-200">🚌 시내버스</button>
+                <button type="button" class="wgm-btn" onclick="WGM.open('garage')">🏠 내 차고</button>
+                <button type="button" class="wgm-btn" onclick="WGM.open('market')">🔄 중고차 거래</button>
+                <button type="button" class="wgm-btn" onclick="WGM.open('world')">🌍 세계 여행</button>
+                <button type="button" class="wgm-btn" onclick="WGM.open('road')">🛣️ 도로 제작</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="font-arcade text-amber-200 font-black text-base md:text-xl tracking-wider min-w-[110px] text-right" id="timerDisplay">
+            00:00.00
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Linear Route Bar & Checkpoint Nodes -->
+    <div class="relative w-full px-2 pt-1 pb-5">
+      <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden relative border border-slate-700">
+        <div id="progressBar" class="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 w-0 transition-all duration-100"></div>
+      </div>
+      <div id="checkpointNodes" class="absolute top-1 left-2 right-2 flex justify-between items-center pointer-events-none"></div>
+    </div>
+  </header>
+
+  <!-- WIDESCREEN GAME CANVAS CONTAINER -->
+  <main id="canvasContainer" class="relative w-full max-w-[960px] my-auto flex-1 flex items-center justify-center overflow-hidden rounded-2xl border-2 border-slate-700/80 shadow-2xl bg-slate-950 my-2">
+
+<div id="highwayVmsBoard" class="vms-hidden" role="status" aria-live="polite">
+  <div class="vms-top">
+    <div class="flex items-center gap-2">
+      <span class="vms-lamps"><i></i><i></i><i></i></span>
+      <span class="vms-label">고속도로 전광판 · VMS</span>
+    </div>
+    <span id="vmsLiveState" class="vms-live">정보 수신 대기</span>
+  </div>
+  <div id="vmsMainText" class="vms-main">안전운전 · 전방 상황을 확인하세요</div>
+  <div id="vmsSubText" class="vms-sub">실시간 교통 안내</div>
+</div>
+
+
+    <canvas id="gameCanvas" class="w-full h-full block rounded-2xl z-0"></canvas>
+    <canvas id="threeCanvas" class="w-full h-full block rounded-2xl"></canvas>
+    <div id="weatherVisual" aria-hidden="true"></div>
+    <div id="seasonWeatherOverlay" aria-hidden="true" data-weather="sunny"></div>
+    <div id="cctvFlashOverlay" aria-hidden="true"></div>
+    <div id="policeAlertVignette" aria-hidden="true"></div>
+
+    <!-- === 3D IN-GAME PREMIUM HUD LAYER === -->
+    <div id="hud3dLayer" class="hidden">
+      <!-- TOP ROW -->
+      <div class="flex items-start justify-between gap-2 w-full">
+        <!-- Top-Left: Speed Limit + VMS Traffic + Police CCTV -->
+        <div class="flex flex-col gap-2 max-w-[270px]">
+          <div class="flex items-center gap-2">
+            <div id="speedLimitSign" class="speed-limit-sign shrink-0">
+              <span class="text-[8px] font-black leading-none tracking-tight text-slate-600">제한</span>
+              <span id="speedLimitValue" class="text-xl font-black leading-tight font-arcade">100</span>
+              <span class="text-[7px] font-bold leading-none text-slate-500">km/h</span>
+            </div>
+            <div class="hud-glass rounded-xl px-3 py-2 flex flex-col gap-1 min-w-[175px]">
+              <div class="flex items-center justify-between gap-2 text-[11px] font-black">
+                <span class="text-slate-300">🛣️ 교통상황</span>
+                <span id="trafficJamBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/40 text-[10px]">원활</span>
+              </div>
+              <div id="zoneStatusText" class="text-[11px] font-bold text-cyan-200 truncate">🏙️ 도심 고속도로 · 4차선</div>
+              <div class="flex items-center justify-between text-[10px] text-slate-400">
+                <span id="aiCountHud">AI 0대</span>
+                <span id="moneyEarnedSessionHud" class="text-emerald-300 font-bold">+0원</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="cctvMonitorBox" class="cctv-monitor rounded-xl px-3 py-1.5 text-[10px] text-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="cctv-rec-dot shrink-0"></span>
+              <span class="font-black text-rose-300 shrink-0">경찰 CCTV</span>
+              <span id="cctvStatusText" class="truncate text-slate-300">감시 중 · 다음 단속 대기</span>
+            </div>
+            <span id="cctvDistBadge" class="font-arcade text-[10px] text-amber-300 shrink-0">---m</span>
+          </div>
+
+          <!-- 고속도로 실시간 미니맵 (도로 + 주변 건물 + 시설 + 차량) -->
+          <div id="minimapCard" class="hud-glass rounded-xl p-2 w-[176px]">
+            <div class="flex items-center justify-between text-[9px] font-black mb-1 px-0.5">
+              <span class="text-amber-200 tracking-wider">🗺️ 고속도로 미니맵</span>
+              <span class="text-cyan-300">LIVE</span>
+            </div>
+            <canvas id="highwayMinimapCanvas" width="160" height="176" class="w-full rounded-lg border border-slate-700/80 block bg-slate-950"></canvas>
+            <div class="flex items-center justify-between text-[8px] text-slate-400 mt-1 px-0.5">
+              <span>🏢건물</span><span>⛽주유</span><span>⚡EV</span><span>🏪휴게P</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Center: AI Duel HUD + Near Miss Combo + Live Toast -->
+        <div class="flex flex-col items-center gap-2 flex-1 max-w-md">
+          <div id="aiDuelHudBar" class="hidden hud-glass rounded-2xl px-4 py-2 border-rose-400/60 w-full">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span id="aiDuelTierBadge" class="px-2 py-0.5 rounded-lg bg-rose-600 text-white font-black text-[10px]">🏁 AI 대결 · 보통</span>
+              <span id="aiDuelRankText" class="font-arcade font-black text-amber-300 text-sm">1위 / 4대</span>
+              <span id="aiDuelRemainText" class="font-arcade text-cyan-300 font-bold">5.00 km</span>
+            </div>
+            <div class="mt-1.5 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="aiDuelProgressBar" class="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400" style="width:0%"></div>
+            </div>
+            <div id="aiDuelGapText" class="text-[10px] text-slate-300 mt-1 text-center font-bold">라이벌과 치열한 접전 중!</div>
+          </div>
+          <div id="nearMissBanner" class="hidden rounded-2xl px-5 py-2 text-center">
+            <div id="nearMissComboText" class="font-arcade font-black text-sm md:text-base text-amber-200 tracking-wider">⚡ NEAR MISS ×1</div>
+            <div id="nearMissBonusText" class="text-[11px] font-bold text-cyan-200 mt-0.5">+4,000원 · 부스터 +12%</div>
+          </div>
+          <div id="event3dToast" class="hidden hud-glass hud-toast-3d rounded-full px-4 py-1.5 text-xs font-black text-amber-200 border-amber-400/60 text-center shadow-xl"></div>
+        </div>
+
+        <!-- Top-Right: Camera View Switcher, Time-of-Day Cinema Switcher & Quick Actions -->
+        <div class="flex flex-col items-end gap-1.5">
+          <div class="hud-glass hud-interactive rounded-xl p-1 flex items-center gap-1 text-[11px] font-black">
+            <button type="button" data-cam-mode="chase" class="cam-btn-3d active px-2.5 py-1 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">3인칭</button>
+            <button type="button" data-cam-mode="cockpit" class="cam-btn-3d px-2.5 py-1 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">차 내부</button>
+            <button type="button" data-cam-mode="hood" class="cam-btn-3d px-2.5 py-1 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">후드</button>
+            <button type="button" data-cam-mode="engine" class="cam-btn-3d px-2.5 py-1 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">엔진투시</button>
+          </div>
+          <div class="hud-glass hud-interactive rounded-xl p-1 flex items-center gap-1 text-[10px] font-black" title="시네마틱 시간대 전환 (단축키: T)">
+            <button type="button" data-tod-mode="auto" class="tod-btn-3d active px-2 py-0.5 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">✨자동</button>
+            <button type="button" data-tod-mode="day" class="tod-btn-3d px-2 py-0.5 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">☀️낮</button>
+            <button type="button" data-tod-mode="sunset" class="tod-btn-3d px-2 py-0.5 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">🌇노을</button>
+            <button type="button" data-tod-mode="night" class="tod-btn-3d px-2 py-0.5 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">🌃야경</button>
+            <button type="button" data-tod-mode="dawn" class="tod-btn-3d px-2 py-0.5 rounded-lg border border-transparent text-slate-200 hover:bg-slate-800 transition">🌅여명</button>
+          </div>
+          <div class="flex items-center gap-1.5 hud-interactive flex-wrap justify-end">
+            <button id="weatherCycle3dBtn" type="button" class="hud-glass rounded-lg px-2.5 py-1 text-[10px] font-black text-sky-200 hover:bg-slate-800 border-sky-400/45 cursor-pointer" title="주행 날씨 확인/변경 (맑음·구름·흐림·비·폭우·눈·안개 · 단축키: Y)">☀️ 맑음</button>
+            <button id="seasonCycle3dBtn" type="button" class="hud-glass rounded-lg px-2.5 py-1 text-[10px] font-black text-pink-200 hover:bg-slate-800 border-pink-400/45 cursor-pointer" title="계절 변경 (봄·여름·가을·겨울 나무 자동 변화 · 단축키: G)">🌸 봄</button>
+            <button id="seasonCycle3dBtn" type="button" class="hud-glass rounded-lg px-2.5 py-1 text-[10px] font-black text-pink-200 hover:bg-slate-800 border-pink-400/45 cursor-pointer" title="계절 변경 (봄·여름·가을·겨울 나무 자동 변화 · 단축키: G)">🌸 봄</button>
+            <button id="toggleEasyDriveBtn" type="button" class="easy-btn-3d active hud-glass rounded-lg px-2.5 py-1 text-[10px] font-black text-emerald-200 hover:bg-slate-800 border-emerald-400/50 cursor-pointer" title="자동 차선 중앙 정렬 및 쉬운 조작 어시스트">🎮 쉬운조작 ON</button>
+            <button id="toggleJamBtn" type="button" class="hud-glass rounded-lg px-2.5 py-1 text-[10px] font-black text-amber-200 hover:bg-slate-800 border-amber-400/40 cursor-pointer" title="교통체증 웨이브 즉시 발생">🚦 체증 테스트</button>
+            <button id="openPauseMenu3dBtn" type="button" class="hud-glass rounded-lg px-2.5 py-1 text-[10px] font-black text-slate-200 hover:bg-slate-800 cursor-pointer">🏠 메뉴</button>
+          </div>
+          <div id="perf3dBadge" class="text-[9px] font-mono text-amber-200/80 bg-slate-950/70 border border-amber-300/20 px-2 py-0.5 rounded">3D WebGL · 60 FPS</div>
+        </div>
+      </div>
+
+      <!-- CENTER CRASH CINEMA OVERLAY -->
+      <div id="crashCinemaOverlay" class="hidden self-center my-auto hud-glass rounded-2xl border-2 border-red-500/80 px-6 py-4 text-center max-w-md shadow-2xl">
+        <div class="text-3xl mb-1">💥🚨</div>
+        <div class="text-lg font-black text-red-400 tracking-wide">고속도로 추돌 사고 발생!</div>
+        <div id="crashCinemaDetail" class="text-xs text-slate-200 mt-1">에어백 전개 · 차량 손상 · 긴급 복구 중...</div>
+      </div>
+
+      <!-- BOTTOM ROW -->
+      <div class="flex items-end justify-between gap-3 w-full">
+        <!-- Bottom-Left: Live Freight Contract + Gas Station Prompt & Engine Telemetry -->
+        <div class="flex flex-col gap-2">
+          <div id="freightLiveHud" class="hidden hud-glass rounded-xl border border-amber-300/50 px-3 py-2 min-w-[235px]">
+            <div class="flex items-center justify-between gap-2 text-[10px] font-black">
+              <span id="freightHudTitle" class="text-amber-200 truncate">📦 VIP 특송 진행 중</span>
+              <span id="freightHudReward" class="text-emerald-300 shrink-0">+180,000원</span>
+            </div>
+            <div class="mt-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="freightHudBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-150" style="width:0%"></div>
+            </div>
+            <div id="freightHudStatus" class="text-[9px] text-slate-300 mt-1">0.0 / 6.0 km · 무사고 조건</div>
+          </div>
+
+          <div id="gasStationPrompt" class="hidden hud-interactive hud-glass rounded-xl border-2 border-emerald-400/80 px-3.5 py-2.5 flex items-center gap-3 shadow-2xl">
+            <div class="text-2xl">⛽</div>
+            <div>
+              <div id="gasStationTitle" class="text-xs font-black text-emerald-300">고속도로 주유소 진입 구간!</div>
+              <div id="gasStationSub" class="text-[10px] text-slate-300">완충 비용 15,000원 · [E] 키 또는 버튼 클릭</div>
+            </div>
+            <button id="refuelNowBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">주유 (E)</button>
+          </div>
+
+          <div class="hud-glass rounded-2xl px-3.5 py-2.5 min-w-[235px]">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-1.5">
+                <span class="text-sm">⚙️</span>
+                <span id="engineModelName" class="text-[11px] font-black text-cyan-200">1.6L I4 엔진</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <div class="hud-interactive inline-flex rounded-md bg-slate-900/90 border border-slate-700/80 p-0.5 text-[10px] font-arcade font-black">
+                  <button type="button" data-gear-mode="D" title="주행 기어 (D) · [N] 키로 전환" class="px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 cursor-pointer transition">D</button>
+                  <button type="button" data-gear-mode="N" title="중립 기어 (N) · 공회전/탄력주행 · [N] 키로 전환" class="px-1.5 py-0.5 rounded text-slate-400 hover:text-sky-200 cursor-pointer transition">N</button>
+                </div>
+                <span id="engineGearBadge" class="px-2 py-0.5 rounded-md bg-amber-500/25 border border-amber-400/60 font-arcade font-black text-xs text-amber-300">D1</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-slate-300 mb-0.5">
+              <span>RPM</span>
+              <span id="engineRpmText" class="font-arcade font-bold text-white">1,200 RPM</span>
+            </div>
+            <div class="h-2 bg-slate-800 rounded-full overflow-hidden mb-2">
+              <div id="engineRpmBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75" style="width:18%"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div class="bg-slate-900/80 rounded-lg py-1 px-1.5">
+                <div class="text-slate-400 text-[9px]">엔진온도</div>
+                <strong id="engineTempText" class="text-cyan-300 font-arcade">86°C</strong>
+              </div>
+              <div class="bg-slate-900/80 rounded-lg py-1 px-1.5">
+                <div class="text-slate-400 text-[9px]">터보압</div>
+                <strong id="engineTurboText" class="text-amber-300 font-arcade">0.4B</strong>
+              </div>
+              <div class="bg-slate-900/80 rounded-lg py-1 px-1.5">
+                <div class="text-slate-400 text-[9px]">단속위반</div>
+                <strong id="violationCountHud" class="text-rose-300 font-arcade">0건</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Center: Blinker / Horn Quick Controls + Controls Hint -->
+        <div class="flex flex-col items-center gap-1.5">
+          <div class="hud-glass hud-interactive rounded-full px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-black">
+            <span id="hudBlinkerLeft" class="text-amber-400 text-xs transition-opacity" style="opacity:0.18">◀</span>
+            <button type="button" data-blinker-btn="left" class="blinker-btn-3d px-2 py-0.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 cursor-pointer transition" title="좌측 방향지시등 [Q]">◀ 좌 [Q]</button>
+            <button type="button" data-blinker-btn="hazard" class="blinker-btn-3d px-2 py-0.5 rounded-lg border border-slate-700 text-amber-200 hover:bg-slate-800 cursor-pointer transition" title="비상등 [X]">⚠️ [X]</button>
+            <button type="button" data-blinker-btn="right" class="blinker-btn-3d px-2 py-0.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 cursor-pointer transition" title="우측 방향지시등 [C]">우 ▶ [C]</button>
+            <span id="hudBlinkerRight" class="text-amber-400 text-xs transition-opacity" style="opacity:0.18">▶</span>
+            <button id="hornHudBtn" type="button" class="px-2.5 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-300/50 text-amber-200 cursor-pointer transition" title="경적 울리기 (앞차 양보!) [H]">📯 경적 [H]</button>
+          </div>
+          <div class="hidden md:flex hud-glass rounded-full px-3.5 py-1 text-[9.5px] text-slate-300 gap-2.5 items-center">
+            <span><kbd class="px-1 py-0.5 bg-slate-800/90 border border-amber-300/20 rounded text-amber-200 font-bold">WASD/방향키</kbd> 주행</span>
+            <span><kbd class="px-1 py-0.5 bg-slate-800/90 border border-emerald-300/20 rounded text-emerald-300 font-bold">Space</kbd> 부스터</span>
+            <span><kbd class="px-1 py-0.5 bg-slate-800/90 border border-amber-300/20 rounded text-amber-300 font-bold">Q/C/X</kbd> 깜빡이</span>
+            <span><kbd class="px-1 py-0.5 bg-slate-800/90 border border-amber-300/20 rounded text-amber-300 font-bold">H</kbd> 경적</span>
+            <span><kbd class="px-1 py-0.5 bg-slate-800/90 border border-emerald-300/20 rounded text-emerald-300 font-bold">E</kbd> 주유·EV·휴게소</span>
+            <span><kbd class="px-1 py-0.5 bg-slate-800/90 border border-sky-300/20 rounded text-sky-300 font-bold">T</kbd> 시간대</span>
+            <span><kbd class="px-1 py-0.5 bg-slate-800/90 border border-fuchsia-300/20 rounded text-fuchsia-300 font-bold">V</kbd> 시점</span>
+          </div>
+        </div>
+
+        <!-- Bottom-Right: Analog + Digital Speedometer & Booster Cluster -->
+        <div class="hud-glass rounded-2xl p-3 flex items-center gap-3">
+          <div class="flex flex-col items-center gap-1.5 w-[74px]">
+            <div class="text-[10px] font-black text-amber-200 tracking-widest">NITRO</div>
+            <div class="w-4 h-24 bg-slate-900/90 rounded-full overflow-hidden border border-amber-300/35 flex flex-col justify-end p-0.5 shadow-inner">
+              <div id="boosterBarFill" class="w-full rounded-full bg-gradient-to-t from-sky-600 via-cyan-400 to-amber-200 transition-all duration-75" style="height:100%"></div>
+            </div>
+            <div id="boosterPctText" class="text-[10px] font-arcade font-bold text-cyan-200">100%</div>
+            <button id="boosterTriggerBtn" type="button" class="hud-interactive w-full py-1 rounded-lg bg-gradient-to-r from-sky-500 via-cyan-500 to-amber-400 hover:brightness-110 text-slate-950 font-black text-[10px] shadow cursor-pointer">🔥 NOS</button>
+          </div>
+
+          <div class="relative w-[148px] h-[148px] flex items-center justify-center">
+            <svg viewBox="0 0 180 180" class="w-full h-full drop-shadow-xl">
+              <circle cx="90" cy="90" r="85" fill="none" stroke="rgba(245,208,138,0.28)" stroke-width="1.5"></circle>
+              <circle cx="90" cy="90" r="81" fill="rgba(4,9,20,0.92)" stroke="rgba(56,189,248,0.42)" stroke-width="2.2"></circle>
+              <circle cx="90" cy="90" r="61" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" stroke-dasharray="3 8"></circle>
+              <path d="M 32 138 A 72 72 0 1 1 148 138" fill="none" stroke="#162033" stroke-width="11" stroke-linecap="round"></path>
+              <path id="speedoArcActive" d="M 32 138 A 72 72 0 1 1 148 138" fill="none" stroke="url(#speedoGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="330" stroke-dashoffset="330"></path>
+              <defs>
+                <linearGradient id="speedoGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#38bdf8"></stop>
+                  <stop offset="50%" stop-color="#f5d08a"></stop>
+                  <stop offset="80%" stop-color="#f97316"></stop>
+                  <stop offset="100%" stop-color="#f43f5e"></stop>
+                </linearGradient>
+              </defs>
+              <g id="speedoNeedle" transform="rotate(-125)">
+                <polygon points="87.5,94 92.5,94 90,24" fill="#fbbf24"></polygon>
+                <circle cx="90" cy="90" r="8.5" fill="#f8fafc" stroke="#d99b38" stroke-width="2.5"></circle>
+              </g>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-end pb-4 pointer-events-none">
+              <div id="speedoDigitalValue" class="font-arcade font-black text-2xl text-white leading-none">0</div>
+              <div class="text-[9px] font-bold text-amber-200/90 mt-0.5 tracking-widest">KM/H</div>
+              <div id="speedoWarningTag" class="text-[9px] font-black text-emerald-400 mt-0.5">안전운행</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button id="enterRestStopRoad" class="hidden absolute bottom-4 right-4 z-30 rounded-xl border-2 border-emerald-300 bg-emerald-700/95 px-5 py-3 font-black text-white shadow-xl hover:bg-emerald-600">↗ 🏪 휴게소 진입</button>
+
+    <!-- OVERLAY 1: START & ROUTE SELECT SCREEN -->
+    <div id="startOverlay" class="absolute inset-0 bg-slate-950/72 backdrop-blur-md flex flex-col justify-between p-6 z-20 pointer-events-auto">
+      <div class="flex justify-between items-center border-b border-amber-300/20 pb-3.5 gap-3 flex-wrap">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 bg-gradient-to-br from-amber-400/20 to-sky-500/20 text-amber-200 rounded-2xl flex items-center justify-center border border-amber-300/40 text-2xl shadow-lg">
+            <i class="fa-solid fa-map-location-dot"></i>
+          </div>
+          <div>
+            <div class="text-[10px] font-black tracking-[0.26em] text-amber-300/90 uppercase">CINEMATIC GRAND TOUR · THREE.JS HDR</div>
+            <h1 class="text-lg md:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-white to-sky-300">
+              전국 고속도로 3D 하이웨이
+            </h1>
+            <p class="text-xs text-slate-300">노선별 도로명 & 시간대 자동 흐름 · 3D 럭셔리 차량 16종 · 야생동물 보호구역(45km/h) · 지역 랜드마크</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap justify-end">
+          <div class="flex items-center justify-center gap-1.5 whitespace-nowrap min-w-max shrink-0 bg-emerald-500/20 border border-emerald-400/50 px-3 py-2 rounded-xl font-arcade text-emerald-300 text-xs md:text-sm shadow-lg">
+            <i class="fa-solid fa-won-sign text-emerald-400 shrink-0"></i>
+            <span id="startBankMoneyKRW" class="whitespace-nowrap">500,000원</span>
+          </div>
+          <div class="flex items-center justify-center gap-1.5 whitespace-nowrap min-w-max shrink-0 bg-amber-500/20 border border-amber-500/50 px-3 py-2 rounded-xl font-arcade text-amber-300 text-xs md:text-sm shadow-lg">
+            <i class="fa-solid fa-coins text-amber-400 shrink-0"></i>
+            <span id="totalBankCoins" class="whitespace-nowrap">0</span><span class="whitespace-nowrap">코인</span>
+          </div>
+
+          <button id="openCar3dShopBtn" class="cursor-pointer px-3 py-2 bg-gradient-to-r from-amber-400 to-yellow-500 hover:brightness-110 text-slate-950 font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-car-side"></i> 3D 차량 (16종)
+          </button>
+          <button id="openRouletteStartBtn" type="button" class="cursor-pointer px-3 py-2 bg-gradient-to-r from-fuchsia-600 via-rose-500 to-amber-500 hover:brightness-110 text-white font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            🎰 일일 룰렛 <span id="rouletteStartBadge" class="px-1.5 py-0.5 rounded-full bg-white/25 text-[9px]">1회</span>
+          </button>
+          <button id="openFreightStartBtn" type="button" class="cursor-pointer px-3 py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:brightness-110 text-white font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            📦 VIP 특송
+          </button>
+          <button id="openInvestStartBtn" type="button" class="cursor-pointer px-3 py-2 bg-gradient-to-r from-emerald-600 to-cyan-600 hover:brightness-110 text-white font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            📈 휴게소 투자
+          </button>
+          <button id="openAiDuelBtn" class="cursor-pointer px-3 py-2 bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-flag-checkered"></i> AI 대결
+          </button>
+          <button id="openGarageBtn" class="cursor-pointer px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-amber-300/30 text-amber-200 font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-warehouse"></i> 차고
+          </button>
+          <button id="openCarDexBtn" class="cursor-pointer px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-cyan-400/30 text-cyan-200 font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-book-open"></i> 도감
+          </button>
+          <button id="openTuningBtn" class="cursor-pointer px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-violet-400/35 text-violet-200 font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-screwdriver-wrench"></i> 튜닝
+          </button>
+          <button id="openLicenseBtn" class="cursor-pointer px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white font-black text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center gap-1.5">
+            <i class="fa-solid fa-id-card"></i> 면허시험(6종)
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-12 gap-4 py-2 items-start">
+        <div class="col-span-12 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <i class="fa-solid fa-route text-cyan-400"></i> 주행 노선 선택 (총 70개 주요 코스 · 양방향 선택 가능)
+            </div>
+            <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-900/90 border border-amber-300/30 text-[11px] font-black">
+              <button id="routeDirForwardBtn" type="button" onclick="setRouteDirection(false)" class="route-dir-btn active px-2.5 py-1 rounded-lg cursor-pointer transition">➡️ 정방향 (출발 ➔ 도착)</button>
+              <button id="routeDirReverseBtn" type="button" onclick="setRouteDirection(true)" class="route-dir-btn px-2.5 py-1 rounded-lg cursor-pointer transition">⬅️ 반대방향 (도착 ➔ 출발)</button>
+            </div>
+          </div>
+          <div id="routeListContainer" class="flex flex-col gap-3 w-full"></div>
+        </div>
+
+        <div class="col-span-12 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="bg-slate-900/90 border border-slate-700/80 p-3.5 rounded-2xl flex flex-col gap-2 shadow-inner">
+            <div class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">현재 선택된 차량</div>
+            <div class="flex items-center gap-3">
+              <div id="equippedCarIcon" class="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl text-red-500 shadow-md">
+                <i class="fa-solid fa-car"></i>
+              </div>
+              <div>
+                <div id="equippedCarName" class="font-bold text-sm text-white">기본 경차</div>
+                <div id="equippedCarPerk" class="text-xs text-cyan-300 mt-0.5">표준 성능</div>
+                <div id="equippedCarSkill" class="text-[11px] text-amber-300 mt-1 font-bold">✨ 특수 스킬: 기본 주행</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 p-3 rounded-2xl text-xs space-y-2 text-slate-300">
+            <div class="font-bold text-amber-400 flex items-center gap-1.5 text-xs">
+              <i class="fa-solid fa-keyboard"></i> PC 조작법 (키보드 전용)
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-amber-300">↑ / W</kbd> 가속</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-amber-300">↓ / S</kbd> 브레이크 / 감속</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-300">← / A</kbd> 왼쪽 차선</div>
+              <div><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-300">→ / D</kbd> 오른쪽 차선</div>
+              <div><kbd class="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-emerald-300">Space</kbd> 3D 플라즈마 부스터</div>
+              <div><kbd class="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-fuchsia-300">V</kbd> 차 내부 콕핏 / 시점 전환</div>
+              <div><kbd class="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-sky-300">N</kbd> 기어 변속 (주행 D ↔ 중립 N)</div>
+              <div><kbd class="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-emerald-300">E</kbd> 주유소 · <kbd class="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-amber-300">F</kbd> 시작/충전</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section id="dailyMissionPanel" class="bg-slate-900/90 border border-amber-500/40 rounded-2xl p-3 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <div class="text-sm font-black text-amber-300">🎯 오늘의 일일 미션</div>
+            <div class="text-[10px] text-slate-400">매일 자정에 초기화 · 미션을 완료하고 보상을 받으세요!</div>
+          </div>
+          <span class="text-[10px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">난이도별 보상 지급</span>
+        </div>
+        <div id="dailyMissionList" class="grid grid-cols-1 md:grid-cols-3 gap-2"></div>
+      </section>
+
+      <button id="startBtn" class="cursor-pointer w-full py-3.5 bg-gradient-to-r from-blue-600 via-cyan-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-extrabold text-base md:text-lg rounded-2xl shadow-xl shadow-blue-600/30 transform active:scale-98 transition flex items-center justify-center gap-3">
+        <i class="fa-solid fa-circle-play text-xl"></i> 선택 노선으로 고속도로 주행 시작하기
+      </button>
+      <p class="text-center text-xs text-cyan-300 -mt-2">⌨️ 키보드 <kbd class="px-2 py-0.5 bg-slate-800 border border-cyan-500/40 rounded text-amber-300 font-black">F</kbd> 키를 눌러도 바로 시작할 수 있습니다.</p>
+    </div>
+
+    <!-- OVERLAY 2: GARAGE / CAR SHOP MODAL -->
+    <div id="garageModal" class="hidden fixed inset-0 bg-slate-950/92 backdrop-blur-md flex-col items-center justify-center p-4 z-[188] pointer-events-auto">
+      <div class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-amber-300/40 bg-slate-950 p-5 shadow-2xl flex flex-col gap-3">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-3">
+          <i class="fa-solid fa-warehouse text-amber-400 text-2xl"></i>
+          <div>
+            <h2 class="text-lg font-bold text-white">차고 상점 (전체 차량)</h2>
+            <p class="text-xs text-slate-400">주행 중 코인을 모아 차량을 구매하고 특수 스킬을 활용하세요.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2 bg-amber-500/20 border border-amber-500/50 px-3.5 py-1.5 rounded-xl font-arcade text-amber-300 text-sm">
+            <i class="fa-solid fa-coins text-amber-400"></i>
+            <span id="garageCoinBalance">0</span> 코인
+          </div>
+          <button id="closeGarageBtn" class="cursor-pointer text-slate-400 hover:text-white text-2xl px-2"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+
+      <div id="carGrid" class="grid grid-cols-2 gap-3 my-2 max-h-[300px] overflow-y-auto pr-2"></div>
+
+      <div id="vehicleUpgradePanel" class="bg-slate-900 border border-cyan-500/40 rounded-xl p-3 flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-black text-white">🔧 차량 업그레이드</div>
+            <div id="upgradeCarSummary" class="text-[11px] text-slate-300 mt-1">차량별 성능을 최대 3단계까지 강화할 수 있습니다.</div>
+          </div>
+          <span id="upgradeLevelBadge" class="text-xs font-black text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2 py-1 rounded-lg">Lv.0 / 3</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-[10px] text-slate-300">
+          <div class="bg-slate-800/80 rounded-lg p-2">최고속도<br><strong id="upgradeSpeedValue" class="text-white text-sm">-</strong></div>
+          <div class="bg-slate-800/80 rounded-lg p-2">가속력<br><strong id="upgradeAccelValue" class="text-white text-sm">-</strong></div>
+          <div class="bg-slate-800/80 rounded-lg p-2">연료 효율<br><strong id="upgradeFuelValue" class="text-white text-sm">기본</strong></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="upgradeNextBenefit" class="text-[10px] text-cyan-200">다음 단계: 최고속도 +15km/h · 가속력 +12 · 효율 +8%</div>
+          <button id="buyUpgradeBtn" class="px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-xs">업그레이드 · 100 코인</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-emerald-500/40 rounded-xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-2xl">⛽</div>
+          <div>
+            <div class="text-sm font-black text-white">연료통 / 급속 충전 팩</div>
+            <div class="text-[11px] text-slate-300">사용 시 연료 또는 전기차 배터리 40% 충전 · 보유 수량: <strong id="fuelPackCount" class="text-emerald-300">0</strong>개</div>
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button id="buyFuelBtn" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs">구매 · 35 코인</button>
+          <button id="useFuelBtn" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs">사용 (F)</button>
+        </div>
+      </div>
+
+      <button id="garageDoneBtn" class="cursor-pointer w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm rounded-xl border border-slate-700 transition">확인 및 돌아가기</button>
+      </div>
+    </div>
+
+    <!-- OVERLAY: AUTOMOBILE ENCYCLOPEDIA -->
+    <div id="carDexModal" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col p-4 md:p-6 z-40 pointer-events-auto">
+      <div class="flex flex-wrap justify-between items-center gap-3 border-b border-cyan-500/30 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-cyan-300 text-2xl">📘</div>
+          <div>
+            <h2 class="text-xl font-black text-white">자동차 도감</h2>
+            <p class="text-xs text-slate-400">차량 정보와 특수 스킬을 확인하고 나만의 컬렉션을 완성하세요.</p>
+          </div>
+        </div>
+        <button id="closeCarDexBtn" class="text-slate-400 hover:text-white text-2xl px-2" aria-label="도감 닫기"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2 my-3">
+        <div class="bg-slate-900 border border-cyan-500/30 rounded-xl p-3">
+          <div class="text-[10px] text-slate-400">수집 현황 (3D 전용)</div>
+          <div id="carDexProgress" class="text-lg font-black text-cyan-300">0 / 16대</div>
+          <div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-2"><div id="carDexProgressBar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400" style="width:0%"></div></div>
+        </div>
+        <div class="bg-slate-900 border border-slate-700 rounded-xl p-3"><div class="text-[10px] text-slate-400">현재 장착 차량</div><div id="carDexEquipped" class="text-sm font-black text-amber-300 mt-1">아반떼 하이웨이</div></div>
+        <div class="bg-slate-900 border border-slate-700 rounded-xl p-3"><div class="text-[10px] text-slate-400">도감 안내</div><div class="text-xs text-slate-300 mt-1">프리미엄 3D 차량 16종 전용 도감입니다. (2D 차량 제외)</div></div>
+      </div>
+      <div class="flex flex-wrap gap-2 mb-3">
+        <input id="carDexSearch" type="search" placeholder="차량 이름 검색..." class="flex-1 min-w-[180px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400">
+        <select id="carDexFilter" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+          <option value="all">전체 차량</option>
+          <option value="owned">보유 차량</option>
+          <option value="locked">미보유 차량</option>
+          <option value="acceleration">스포츠 가속</option>
+          <option value="efficiency">전기 절약</option>
+          <option value="armor">강화 차체</option>
+          <option value="standard">기본 주행</option>
+        </select>
+      </div>
+      <div id="carDexGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 overflow-y-auto pr-1 pb-3 flex-1"></div>
+      <button id="carDexDoneBtn" class="mt-3 w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-xl border border-slate-700">확인 및 돌아가기</button>
+    </div>
+
+    <!-- OVERLAY: VEHICLE TUNING -->
+    <div id="tuningModal" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col p-4 md:p-6 z-50 pointer-events-auto overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-violet-500/40 pb-3">
+        <div><h2 class="text-xl font-black text-white">🔧 차량 튜닝 센터</h2><p class="text-xs text-slate-400 mt-1">차량별로 저장되는 개별 성능 튜닝 · 항목별 최대 Lv.5</p></div>
+        <button id="closeTuningBtn" class="text-slate-400 hover:text-white text-2xl px-2" aria-label="튜닝 닫기"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="flex flex-wrap justify-between items-center gap-2 my-3">
+        <div class="text-sm text-cyan-200">선택 차량: <strong id="tuningCarName" class="text-white">-</strong></div>
+        <div class="text-sm text-amber-300">보유 코인: <strong id="tuningCoins">0</strong></div>
+      </div>
+      <div id="tuningStats" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+      <button id="tuningDoneBtn" class="mt-auto pt-3 w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl">확인 및 돌아가기</button>
+    </div>
+
+    <!-- OVERLAY: DRIVING LICENSE EXAM -->
+    <div id="licenseModal" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col p-4 md:p-6 z-50 pointer-events-auto overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-emerald-500/40 pb-3">
+        <div><h2 class="text-xl font-black text-white">🪪 종류별 운전면허 시험장 (6종)</h2><p class="text-xs text-slate-400 mt-1">소형 · 보통 · 영업용 택시 · 대형 화물트럭 · 대형 버스 · 특수 슈퍼카 면허를 자유롭게 취득하고 차종별 수익 보너스를 받으세요!</p></div>
+        <button id="closeLicenseBtn" class="text-slate-400 hover:text-white text-2xl px-2" aria-label="면허 시험 닫기"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 my-3" id="licenseLevels"></div>
+      <div id="licenseExamArea" class="rounded-2xl border border-slate-700 bg-slate-900/80 p-4 min-h-[200px]">
+        <div class="text-center text-slate-300 py-7">원하는 면허 종류(소형 / 보통 / 택시 / 대형 / 버스 / 특수)를 선택하고 시험 응시하기를 눌러 주세요.</div>
+      </div>
+      <button id="licenseDoneBtn" class="mt-auto pt-3 w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl">확인 및 돌아가기</button>
+    </div>
+
+    <!-- OVERLAY 3: GAME OVER SCREEN -->
+    <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center text-center p-6 z-50 pointer-events-auto">
+      <div class="w-16 h-16 bg-red-600/20 text-red-500 rounded-2xl flex items-center justify-center mb-3 border border-red-500/30 text-3xl"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <h2 class="text-2xl font-black text-red-500 mb-1">고속도로 사고 발생!</h2>
+      <p class="text-sm text-slate-400 mb-4" id="crashReason">충돌로 인해 운행이 중단되었습니다.</p>
+      <p id="goLivesRemaining" class="text-xs font-bold text-rose-300 mb-3">남은 목숨: 0개</p>
+      <div class="bg-slate-800/90 border border-slate-700/80 p-4 rounded-2xl w-full max-w-sm mb-5 text-slate-300 text-xs md:text-sm space-y-2.5">
+        <div class="flex justify-between"><span>선택 노선:</span><strong id="goRouteName" class="text-white">서울 ➔ 거제</strong></div>
+        <div class="flex justify-between"><span>최종 지점:</span><strong id="goRegion" class="text-cyan-400">대전</strong></div>
+        <div class="flex justify-between"><span>획득 코인:</span><strong id="goCoins" class="text-amber-400 font-arcade">+0 코인</strong></div>
+        <div class="flex justify-between"><span>주행 시간:</span><strong id="goTime" class="text-emerald-400 font-arcade">01:23.45</strong></div>
+      </div>
+      <div id="gameOverEvaluation" class="w-full max-w-sm rounded-2xl border border-amber-400/30 bg-slate-900/95 p-4 mb-4 text-left">
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <div><div class="text-[10px] tracking-widest text-slate-400 font-bold">DRIVING SKILL EVALUATION</div><div class="text-sm font-black text-white">🚗 운전 실력 평가</div></div>
+          <div class="text-right"><div id="goEvalGrade" class="text-3xl font-black text-amber-300">B</div><div id="goEvalScore" class="text-xs text-slate-300">75점</div></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
+          <div class="rounded-lg bg-slate-800 p-2"><div class="text-slate-400">안전 운전</div><strong id="goEvalSafety" class="text-emerald-300">50/50</strong></div>
+          <div class="rounded-lg bg-slate-800 p-2"><div class="text-slate-400">주행 진행</div><strong id="goEvalProgress" class="text-cyan-300">25/25</strong></div>
+          <div class="rounded-lg bg-slate-800 p-2"><div class="text-slate-400">사고 횟수</div><strong id="goEvalCrashes" class="text-rose-300">0회</strong></div>
+        </div>
+      </div>
+      <button id="reviveBtn" class="cursor-pointer w-full max-w-sm mb-3 py-3 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black rounded-xl shadow-lg active:scale-95 transition text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-heart-pulse"></i> 부활하기 · 100 코인 (하루 1회)</button>
+      <p id="reviveStatus" class="text-xs text-slate-400 mb-3">하루에 한 번 100코인으로 부활할 수 있습니다.</p>
+      <div class="flex gap-3 w-full max-w-sm">
+        <button id="restartBtn" class="cursor-pointer flex-1 py-3 bg-gradient-to-r from-red-600 to-amber-600 text-white font-bold rounded-xl shadow-lg text-xs md:text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-rotate-right"></i> 다시 도전하기</button>
+        <button id="changeRouteBtn" class="cursor-pointer flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl border border-slate-700 text-xs md:text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-list-ul"></i> 노선 / 차고</button>
+      </div>
+    </div>
+
+    <!-- OVERLAY 4: VICTORY SCREEN -->
+    <div id="victoryOverlay" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center text-center p-6 z-20 pointer-events-auto">
+      <div class="w-20 h-20 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mb-3 border border-emerald-500/40 text-4xl shadow-xl animate-bounce"><i class="fa-solid fa-trophy"></i></div>
+      <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-300 mb-1">목적지 완주 성공!</h2>
+      <p class="text-xs md:text-sm text-slate-400 mb-4" id="victorySubtitle">서울에서 목적지까지 무사히 완주하셨습니다!</p>
+      <div class="bg-slate-800/90 border border-slate-700/80 p-5 rounded-2xl w-full max-w-sm mb-5 text-slate-200 space-y-2.5 shadow-inner">
+        <div class="text-[10px] text-slate-400 uppercase tracking-widest font-semibold">최종 완주 주행 기록</div>
+        <div id="finalRecordTime" class="text-3xl font-black font-arcade text-amber-400">02:45.12</div>
+        <div class="text-xs text-slate-400 pt-2 border-t border-slate-700 flex justify-between"><span>획득 코인:</span><span id="victoryCoins" class="text-amber-300 font-bold font-arcade">+0 코인</span></div>
+        <div class="text-xs text-slate-400 flex justify-between"><span>완주 노선:</span><span id="victoryRouteName" class="text-cyan-400 font-bold">서울 ➔ 거제</span></div>
+        <div class="text-xs text-slate-400 flex justify-between"><span>평균 속도:</span><span id="finalAvgSpeed" class="text-emerald-400 font-bold">142 km/h</span></div>
+      </div>
+      <div id="victoryEvaluation" class="w-full max-w-sm rounded-2xl border border-emerald-400/30 bg-slate-900/95 p-4 mb-4 text-left">
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <div><div class="text-[10px] tracking-widest text-slate-400 font-bold">DRIVING SKILL EVALUATION</div><div class="text-sm font-black text-white">🏆 운전 실력 평가</div></div>
+          <div class="text-right"><div id="victoryEvalGrade" class="text-3xl font-black text-emerald-300">S</div><div id="victoryEvalScore" class="text-xs text-slate-300">100점</div></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
+          <div class="rounded-lg bg-slate-800 p-2"><div class="text-slate-400">안전 운전</div><strong id="victoryEvalSafety" class="text-emerald-300">50/50</strong></div>
+          <div class="rounded-lg bg-slate-800 p-2"><div class="text-slate-400">완주 점수</div><strong id="victoryEvalProgress" class="text-cyan-300">50/50</strong></div>
+          <div class="rounded-lg bg-slate-800 p-2"><div class="text-slate-400">사고 횟수</div><strong id="victoryEvalCrashes" class="text-rose-300">0회</strong></div>
+        </div>
+      </div>
+      <div class="flex gap-3 w-full max-w-sm">
+        <button id="victoryRestartBtn" class="cursor-pointer flex-1 py-3 bg-gradient-to-r from-emerald-600 to-teal-500 text-white font-bold rounded-xl shadow-lg text-xs md:text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-flag-checkered"></i> 한 번 더 주행하기</button>
+        <button id="victoryChangeRouteBtn" class="cursor-pointer flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl border border-slate-700 text-xs md:text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-route"></i> 다른 노선 / 차고</button>
+        <button id="crossCountryNextBtn" class="hidden cursor-pointer flex-1 py-3 bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white font-black rounded-xl shadow-lg text-xs md:text-sm">다음 버스 구간 ➜</button>
+      </div>
+    </div>
+
+    <!-- 버스 정류장 & 다음 정류장 전광판 -->
+    <div id="busStopBoarding" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-30 w-[min(92%,520px)] rounded-2xl border border-emerald-400/50 bg-slate-950/95 p-3 shadow-2xl pointer-events-none">
+      <div class="flex items-center justify-between gap-2"><div class="text-sm font-black text-emerald-200" id="busStopName">🚌 정류장 도착</div><div class="text-[10px] text-slate-400" id="busStopLine">간선 100번</div></div>
+    </div>
+    <div id="busNextStopDisplay" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(94%,620px)] rounded-xl border border-amber-300/50 bg-slate-950/95 px-4 py-3 shadow-2xl pointer-events-auto">
+      <div class="flex items-center justify-between gap-2 text-[10px] font-black tracking-widest text-amber-300"><span id="busDisplayRoute">BUS 100 · 간선</span><span class="text-emerald-300">운행 중</span></div>
+      <div class="mt-1 flex items-center gap-3"><div class="text-2xl">🚏</div><div class="min-w-0 flex-1"><div class="text-[10px] text-slate-400">다음 정류장</div><div id="busNextStopName" class="truncate text-xl font-black text-white">출발 준비</div></div><div class="rounded-lg bg-amber-300/10 px-3 py-2 text-center"><div class="text-[9px] text-amber-200">정류장</div><div id="busStopNumber" class="text-lg font-black text-amber-300">-</div></div></div>
+      <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800"><div id="busRouteProgress" class="h-full rounded-full bg-amber-300" style="width:0%"></div></div>
+      <div class="mt-3 flex items-center justify-between gap-3"><div id="busBellStatus" class="min-w-0 text-[10px] text-slate-400">하차할 정류장에서 하차벨을 눌러 주세요.</div><button id="busStopBell" type="button" onclick="requestBusStop()" class="shrink-0 rounded-lg border border-rose-300/60 bg-rose-600 px-4 py-2 text-xs font-black text-white shadow-lg">🔔 하차벨</button></div>
+    </div>
+
+    <div id="checkpointBanner" class="absolute top-6 left-1/2 -translate-x-1/2 bg-blue-600/90 text-white px-6 py-2 rounded-full font-bold text-sm border border-cyan-300 shadow-2xl opacity-0 transition-all duration-300 transform -translate-y-4 pointer-events-none flex items-center gap-2 backdrop-blur-sm z-10">
+      <i class="fa-solid fa-flag text-amber-300"></i>
+      <span id="checkpointBannerText">수원 통과!</span>
+    </div>
+  </main>
+
+
+  <!-- === 교통상황실 / 경찰 순찰 / 도로 공사 시스템 === -->
+  <div id="trafficControlRoomModal" class="hidden fixed inset-0 z-[220] bg-slate-950/90 backdrop-blur-md items-center justify-center p-3 md:p-5">
+    <div class="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border border-sky-400/50 bg-slate-950 text-slate-100 shadow-2xl">
+      <div class="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-sky-400/25 bg-slate-950/95 p-4 backdrop-blur">
+        <div>
+          <div class="text-[10px] font-black tracking-[.25em] text-sky-300">NATIONAL HIGHWAY TRAFFIC CENTER</div>
+          <h2 class="text-xl font-black text-white md:text-2xl">🚨 전국 고속도로 교통상황실</h2>
+          <p class="mt-1 text-xs text-slate-400">게임 내 교통 이벤트를 관리하고 순찰차 및 공사 구간을 운영합니다.</p>
+        </div>
+        <button id="closeTrafficControlRoomBtn" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-sm font-bold text-white hover:bg-slate-700">닫기 ✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 p-4 md:grid-cols-4">
+        <div class="rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3">
+          <div class="text-[10px] text-emerald-200">현재 교통</div><div id="tcrTrafficValue" class="mt-1 text-lg font-black text-emerald-300">정보 확인 중</div>
+        </div>
+        <div class="rounded-xl border border-cyan-400/20 bg-cyan-500/10 p-3">
+          <div class="text-[10px] text-cyan-200">현재 구간</div><div id="tcrSegmentValue" class="mt-1 truncate text-sm font-black text-cyan-300">정보 확인 중</div>
+        </div>
+        <div class="rounded-xl border border-amber-400/20 bg-amber-500/10 p-3">
+          <div class="text-[10px] text-amber-200">남은 거리</div><div id="tcrDistanceValue" class="mt-1 text-lg font-black text-amber-300">-</div>
+        </div>
+        <div class="rounded-xl border border-violet-400/20 bg-violet-500/10 p-3">
+          <div class="text-[10px] text-violet-200">AI 차량</div><div id="tcrAiValue" class="mt-1 text-lg font-black text-violet-300">-</div>
+        </div>
+      </div>
+
+      <div class="grid gap-4 px-4 pb-4 lg:grid-cols-2">
+        <section class="rounded-xl border border-rose-400/30 bg-slate-900 p-4">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <div><h3 class="font-black text-rose-200">👮 경찰 순찰 시스템</h3><p class="text-[11px] text-slate-400">순찰차를 출동시키고 교통 이벤트에 대응합니다.</p></div>
+            <span id="tcrPatrolBadge" class="rounded-full bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300">대기 중</span>
+          </div>
+          <div class="rounded-lg border border-slate-700 bg-slate-950 p-3">
+            <div class="flex items-center justify-between text-xs"><span class="text-slate-400">순찰차 상태</span><strong id="tcrPatrolStatus" class="text-emerald-300">차고 대기</strong></div>
+            <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-800"><div id="tcrPatrolProgress" class="h-full w-0 rounded-full bg-rose-500 transition-all"></div></div>
+            <p id="tcrPatrolDetail" class="mt-2 text-[11px] text-slate-400">출동 명령을 기다리고 있습니다.</p>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            <button id="tcrDispatchPatrolBtn" type="button" class="rounded-lg bg-rose-600 px-3 py-2.5 text-xs font-black text-white hover:bg-rose-500">🚓 순찰차 출동</button>
+            <button id="tcrReturnPatrolBtn" type="button" class="rounded-lg bg-slate-700 px-3 py-2.5 text-xs font-black text-white hover:bg-slate-600">차고 복귀</button>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-amber-400/30 bg-slate-900 p-4">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <div><h3 class="font-black text-amber-200">🚧 도로 공사 시스템</h3><p class="text-[11px] text-slate-400">공사 구간을 설정하고 안내 전광판에 알립니다.</p></div>
+            <span id="tcrRoadworkBadge" class="rounded-full bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300">공사 없음</span>
+          </div>
+          <div class="rounded-lg border border-slate-700 bg-slate-950 p-3">
+            <div class="flex items-center justify-between text-xs"><span class="text-slate-400">공사 구간</span><strong id="tcrRoadworkStatus" class="text-emerald-300">정상 통행</strong></div>
+            <p id="tcrRoadworkDetail" class="mt-2 text-[11px] text-slate-400">현재 등록된 공사 구간이 없습니다.</p>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            <button id="tcrStartRoadworkBtn" type="button" class="rounded-lg bg-amber-500 px-3 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-400">🚧 공사 시작</button>
+            <button id="tcrEndRoadworkBtn" type="button" class="rounded-lg bg-slate-700 px-3 py-2.5 text-xs font-black text-white hover:bg-slate-600">공사 종료</button>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-cyan-400/30 bg-slate-900 p-4">
+          <div class="mb-3 flex items-center justify-between gap-2"><div><h3 class="font-black text-cyan-200">📡 실시간 상황 관리</h3><p class="text-[11px] text-slate-400">테스트 사고 및 긴급 상황을 등록합니다.</p></div><span id="tcrIncidentBadge" class="rounded-full bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300">상황 없음</span></div>
+          <div class="rounded-lg border border-slate-700 bg-slate-950 p-3">
+            <div id="tcrIncidentTitle" class="text-sm font-black text-emerald-300">현재 등록된 긴급 상황이 없습니다.</div>
+            <p id="tcrIncidentDetail" class="mt-1 text-[11px] text-slate-400">상황 등록 버튼으로 게임 내 이벤트를 생성할 수 있습니다.</p>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            <button id="tcrCreateIncidentBtn" type="button" class="rounded-lg bg-cyan-600 px-3 py-2.5 text-xs font-black text-white hover:bg-cyan-500">🚨 교통 사고 등록</button>
+            <button id="tcrResolveIncidentBtn" type="button" class="rounded-lg bg-slate-700 px-3 py-2.5 text-xs font-black text-white hover:bg-slate-600">상황 종료</button>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-slate-700 bg-slate-900 p-4">
+          <div class="mb-3 flex items-center justify-between"><h3 class="font-black text-slate-200">📝 상황실 기록</h3><button id="tcrClearLogBtn" type="button" class="text-[10px] font-bold text-slate-400 hover:text-white">기록 지우기</button></div>
+          <div id="tcrLogList" class="max-h-48 space-y-2 overflow-y-auto text-[11px] text-slate-300"><div class="text-slate-500">아직 기록이 없습니다.</div></div>
+        </section>
+      </div>
+      <div class="border-t border-slate-800 px-4 py-3 text-[10px] text-slate-500">※ 교통상황실의 순찰·공사·사고는 게임 내 시뮬레이션 이벤트입니다. 기존 주행, 차량, 노선, 경제 시스템은 별도로 유지됩니다.</div>
+    </div>
+  </div>
+
+  <!-- 특별 날씨 & 랜덤 이벤트 패널 (중복 계절 패널 정리로 랙·스크롤 경량화) -->
+  <section id="weatherPanel" class="w-full max-w-[1100px] mx-auto mb-3 rounded-xl border border-cyan-500/40 bg-slate-900/95 px-4 py-3 shadow-lg">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="weatherIcon" class="text-2xl">☀️</span>
+        <div><div class="text-sm font-black text-white">특별 상황 시스템 · 전 노선 적용</div><div id="weatherStatus" class="text-xs text-cyan-200">맑음 · 첫 특별 날씨를 기다리는 중</div></div>
+      </div>
+      <div class="text-right"><div id="weatherCountdownLabel" class="text-[10px] text-slate-400">폭우 발생까지</div><div id="weatherCountdown" class="font-mono text-xl font-black text-amber-300">05:00</div></div>
+    </div>
+    <div class="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div id="weatherProgress" class="h-full bg-gradient-to-r from-cyan-400 to-blue-500" style="width:0%"></div></div>
+  </section>
+
+  <section id="randomEventPanel" class="w-full max-w-[1100px] mx-auto mb-4 rounded-xl border border-fuchsia-500/40 bg-slate-900/95 px-4 py-3 shadow-lg">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="randomEventIcon" class="text-2xl">🎁</span>
+        <div><div class="text-sm font-black text-white">랜덤 이벤트 · 전 노선 적용</div><div id="randomEventStatus" class="text-xs text-fuchsia-200">첫 랜덤 이벤트를 기다리는 중</div></div>
+      </div>
+      <div class="text-right"><div id="randomEventCountdownLabel" class="text-[10px] text-slate-400">이벤트 시작까지</div><div id="randomEventCountdown" class="font-mono text-xl font-black text-fuchsia-300">02:00:00</div></div>
+    </div>
+    <div class="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div id="randomEventProgress" class="h-full bg-gradient-to-r from-fuchsia-400 to-amber-400" style="width:0%"></div></div>
+  </section>
+
+  <!-- === MODALS === -->
+  <div id="restStopModal" class="hidden fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl border border-emerald-400/50 bg-slate-900 p-5 shadow-2xl">
+      <div class="text-center text-4xl mb-2">🏪</div>
+      <h2 class="text-center text-xl font-black text-white">고속도로 휴게소 도착!</h2>
+      <p id="restStopMessage" class="text-center text-sm text-slate-300 mt-2">잠시 쉬어가세요.</p>
+      <div class="grid grid-cols-1 gap-2 mt-5">
+        <button id="restFuel30" class="rounded-xl bg-emerald-700 hover:bg-emerald-600 px-4 py-3 text-white font-bold">⛽ 연료 / 배터리 30% 충전 · 40코인</button>
+        <button id="restFuelFull" class="rounded-xl bg-cyan-700 hover:bg-cyan-600 px-4 py-3 text-white font-bold">🔋 연료 / 배터리 완충 · 100코인</button>
+        <button id="restSnack" class="rounded-xl bg-amber-700 hover:bg-amber-600 px-4 py-3 text-white font-bold">🥪 간식 구매 · 20코인 (주행 코인 +10%)</button>
+        <button id="restContinue" class="rounded-xl bg-slate-700 hover:bg-slate-600 px-4 py-3 text-white font-bold">🚗 휴게소 출발하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="drivingRecordsModal" class="hidden fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-cyan-400/40 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <div><h2 class="text-xl font-black text-cyan-200">📋 주행기록판</h2><p class="text-xs text-slate-400 mt-1">완주한 노선과 기록을 확인할 수 있습니다.</p></div>
+        <button id="closeDrivingRecordsBtn" class="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-white">닫기</button>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+        <div class="rounded-xl bg-slate-800 p-3 text-center"><div class="text-xs text-slate-400">총 완주</div><div id="recordTotalRuns" class="text-xl font-black text-cyan-300">0회</div></div>
+        <div class="rounded-xl bg-slate-800 p-3 text-center"><div class="text-xs text-slate-400">누적 주행거리</div><div id="recordTotalDistance" class="text-xl font-black text-emerald-300">0 km</div></div>
+        <div class="rounded-xl bg-slate-800 p-3 text-center"><div class="text-xs text-slate-400">최장 주행거리</div><div id="recordLongestDistance" class="text-xl font-black text-orange-300">0 km</div></div>
+        <div class="rounded-xl bg-slate-800 p-3 text-center"><div class="text-xs text-slate-400">완주한 노선</div><div id="recordUniqueRoutes" class="text-xl font-black text-pink-300">0개</div></div>
+      </div>
+      <div class="rounded-xl border border-amber-400/25 bg-gradient-to-r from-slate-800 to-slate-900 p-3 mb-4">
+        <div class="flex items-center justify-between gap-2">
+          <div><div class="text-xs text-slate-400">🏅 나의 운전자 등급</div><div id="recordDriverRank" class="text-lg font-black text-amber-300">초보 운전자</div></div>
+          <div class="text-right"><div class="text-xs text-slate-500">다음 등급까지</div><div id="recordNextRank" class="text-xs font-bold text-cyan-200">첫 완주를 시작해 보세요!</div></div>
+        </div>
+        <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-700"><div id="recordRankProgress" class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-amber-400" style="width:0%"></div></div>
+      </div>
+      <section class="rounded-xl border border-violet-400/25 bg-slate-800/60 p-3 mb-4">
+        <div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-black text-violet-200">🏆 운전 업적</h3><span id="recordAchievementCount" class="text-xs text-slate-400">0 / 8 달성</span></div>
+        <div id="recordAchievements" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+      </section>
+      <section class="rounded-xl border border-amber-400/25 bg-slate-800/60 p-3 mb-4">
+        <div class="flex items-center justify-between gap-2 mb-2"><h3 class="font-black text-amber-200">🎖️ 운전자 칭호</h3></div>
+        <div class="rounded-lg bg-slate-900/70 p-3 mb-2"><div class="text-[11px] text-slate-500">현재 장착 칭호</div><div id="recordEquippedTitle" class="text-lg font-black text-amber-300">칭호 없음</div></div>
+        <div id="recordTitles" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+      </section>
+      <section class="rounded-xl border border-cyan-400/25 bg-slate-800/60 p-3 mb-4">
+        <h3 class="font-black text-cyan-200 mb-3">📅 월별 주행 통계</h3>
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <div class="rounded-lg bg-slate-900/70 p-2 text-center"><div class="text-[10px] text-slate-500">이번 달 거리</div><div id="recordMonthDistance" class="font-black text-cyan-200">0 km</div></div>
+          <div class="rounded-lg bg-slate-900/70 p-2 text-center"><div class="text-[10px] text-slate-500">이번 달 완주</div><div id="recordMonthRuns" class="font-black text-emerald-200">0회</div></div>
+        </div>
+        <div id="recordMonthlyChart" class="grid grid-cols-6 gap-2 items-end min-h-[118px]"></div>
+      </section>
+      <div id="drivingRecordsList" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <div id="seasonAwardToast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[180] rounded-xl border border-amber-300/50 bg-slate-950 px-5 py-3 text-sm font-black text-amber-200 shadow-2xl">🏆 시즌 포인트 획득!</div>
+
+  <div id="seasonChampionshipModal" class="hidden fixed inset-0 z-[160] bg-black/85 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-950 p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-3 mb-4 border-b border-amber-400/25 pb-3">
+        <div><div class="text-[10px] tracking-[.25em] text-amber-300 font-black">HIGHWAY SEASON LEAGUE</div><h2 class="text-xl font-black text-white">🏆 시즌 챔피언십</h2></div>
+        <button id="closeSeasonChampionshipBtn" class="rounded-lg bg-slate-800 px-3 py-2 text-sm font-bold text-white">닫기</button>
+      </div>
+      <div class="rounded-2xl border border-amber-400/30 bg-gradient-to-r from-amber-950/60 to-slate-900 p-4 mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div><div id="seasonName" class="text-2xl font-black text-amber-300">시즌</div><div id="seasonRank" class="text-sm font-bold text-white mt-1">🚗 루키 리그</div></div>
+          <div class="text-right"><div class="text-3xl font-black text-white"><span id="seasonPoints">0</span><span class="text-sm text-amber-300 ml-1">P</span></div></div>
+        </div>
+        <div class="h-3 rounded-full bg-slate-800 overflow-hidden mt-4"><div id="seasonProgressBar" class="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200" style="width:0%"></div></div>
+        <div id="seasonNextRank" class="text-[11px] text-slate-400 mt-2">다음 리그까지 100P</div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-3 text-center"><div class="text-[10px] text-slate-500">완주 횟수</div><div id="seasonWins" class="text-xl font-black text-cyan-300">0회</div></div>
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-3 text-center"><div class="text-[10px] text-slate-500">최고 등급</div><div id="seasonBestGrade" class="text-xl font-black text-emerald-300">-</div></div>
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-3 text-center"><div class="text-[10px] text-slate-500">이번 시즌 거리</div><div id="seasonDistance" class="text-xl font-black text-violet-300">0 km</div></div>
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-3 text-center"><div class="text-[10px] text-slate-500">획득 보상</div><div id="seasonClaimed" class="text-xl font-black text-amber-300">0개</div></div>
+      </div>
+      <div id="seasonRewards" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <div id="crossCountryModal" class="hidden fixed inset-0 z-[170] bg-black/85 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-2xl border border-fuchsia-400/40 bg-slate-950 p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-3 mb-4 border-b border-fuchsia-400/25 pb-3">
+        <div><h2 class="text-xl font-black text-white">🚌 시내버스 장거리 운행</h2></div>
+        <button id="closeCrossCountryBtn" class="rounded-lg bg-slate-800 px-3 py-2 text-sm font-bold text-white">닫기</button>
+      </div>
+      <div class="rounded-xl border border-fuchsia-400/25 bg-slate-900 p-4 mb-3">
+        <div class="flex items-center justify-between"><span class="text-sm font-black text-white">현재 도전 진행도</span><span id="crossCountryProgressText" class="text-sm font-black text-fuchsia-200">0 / 3 구간</span></div>
+        <div class="h-2 rounded-full bg-slate-800 overflow-hidden mt-2"><div id="crossCountryProgressBar" class="h-full bg-gradient-to-r from-fuchsia-500 to-violet-400" style="width:0%"></div></div>
+      </div>
+      <div class="flex gap-2">
+        <button id="startCrossCountryBtn" class="flex-1 rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 px-4 py-3 font-black text-white">🚌 버스 운행 시작 / 이어하기</button>
+        <button id="resetCrossCountryBtn" class="rounded-xl bg-slate-800 px-4 py-3 font-bold text-slate-300">초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- === MODAL 1: 3D CAR SHOWROOM & SHOP (10 CARS · KRW/COIN + EXCHANGE) === -->
+  <div id="car3dShopModal" class="hidden fixed inset-0 z-[175] bg-black/85 backdrop-blur-md items-center justify-center p-4">
+    <div class="w-full max-w-5xl max-h-[90vh] overflow-hidden rounded-2xl border border-cyan-400/50 bg-slate-950 p-5 shadow-2xl flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <div class="text-[10px] tracking-[0.25em] text-amber-300 font-black">THREE.JS 3D LUXURY SHOWROOM</div>
+          <h2 class="text-xl font-black text-white">🏎️ 3D 고속도로 럭셔리 차량 상점 (16종)</h2>
+          <p class="text-xs text-slate-400 mt-0.5">마우스로 3D 차량을 360° 회전하며 확인하고, 원화(₩) 또는 코인(🪙)으로 구매해 즉시 주행하세요!</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-arcade text-xs font-bold">₩ <span id="shop3dMoney">500,000원</span></div>
+          <div class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 font-arcade text-xs font-bold">🪙 <span id="shop3dCoins">0</span> 코인</div>
+          <button id="closeCar3dShopBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-2 text-sm font-bold text-white cursor-pointer">닫기</button>
+        </div>
+      </div>
+
+      <!-- Currency Exchange Bar -->
+      <div class="rounded-xl border border-amber-400/35 bg-slate-900/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="font-black text-amber-300">💱 원화 ↔ 코인 환전소</span>
+          <span id="exchangeFeedback" class="text-[11px] text-slate-400">환율: 1,000원 = 1코인 (수수료 무료)</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-exchange="krw-to-coin" data-amount="100" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-black text-[11px] cursor-pointer">100,000원 → 100코인</button>
+          <button type="button" data-exchange="krw-to-coin" data-amount="500" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-black text-[11px] cursor-pointer">500,000원 → 500코인</button>
+          <button type="button" data-exchange="coin-to-krw" data-amount="100" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 font-black text-[11px] cursor-pointer">100코인 → 100,000원</button>
+          <button type="button" data-exchange="coin-to-krw" data-amount="500" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 font-black text-[11px] cursor-pointer">500코인 → 500,000원</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0 overflow-hidden">
+        <div class="lg:col-span-5 flex flex-col gap-2">
+          <div class="relative rounded-2xl border border-cyan-500/40 bg-slate-900 overflow-hidden h-[270px] lg:h-[320px]">
+            <canvas id="showroom3dCanvas" class="w-full h-full block"></canvas>
+            <div class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/75 border border-cyan-400/40 text-[10px] text-cyan-200 font-bold pointer-events-none">🖱️ 드래그: 360° 회전 · 휠: 줌</div>
+            <button id="showroomToggleHoodBtn" type="button" class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-amber-400/50 text-[11px] font-black text-amber-300 cursor-pointer">⚙️ 엔진룸 보기</button>
+          </div>
+          <div id="showroomSelectedInfo" class="rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-xs space-y-1.5">
+            <div class="flex items-center justify-between">
+              <strong id="showroomCarTitle" class="text-base text-white font-black">아반떼 하이웨이</strong>
+              <span id="showroomCarEngine" class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold text-[10px]">1.6L I4</span>
+            </div>
+            <p id="showroomCarDesc" class="text-slate-400 text-[11px]">도심과 고속도로 모두에 적합한 기본 3D 세단</p>
+            <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+              <div class="rounded-lg bg-slate-950 p-1.5"><div class="text-[10px] text-slate-500">최고속도</div><strong id="showroomStatSpeed" class="text-cyan-300 font-arcade">205 km/h</strong></div>
+              <div class="rounded-lg bg-slate-950 p-1.5"><div class="text-[10px] text-slate-500">가속력</div><strong id="showroomStatAccel" class="text-amber-300 font-arcade">78</strong></div>
+              <div class="rounded-lg bg-slate-950 p-1.5"><div class="text-[10px] text-slate-500">내구도</div><strong id="showroomStatLives" class="text-rose-300 font-arcade">❤️ 3</strong></div>
+            </div>
+          </div>
+        </div>
+        <div id="car3dShopGrid" class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto pr-1 max-h-[430px]"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- === MODAL 2: AI DUEL MINIGAME (4 DIFFICULTY TIERS) === -->
+  <div id="aiDuelModal" class="hidden fixed inset-0 z-[180] bg-black/85 backdrop-blur-md items-center justify-center p-4">
+    <div class="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-2xl border border-rose-500/50 bg-slate-950 p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-rose-500/25 pb-3 mb-4">
+        <div>
+          <div class="text-[10px] tracking-[0.25em] text-rose-400 font-black">HIGHWAY RIVAL DUEL MINIGAME</div>
+          <h2 class="text-xl font-black text-white">🏁 난이도별 AI 레이싱 대결 미니게임</h2>
+          <p class="text-xs text-slate-400 mt-1">난이도마다 출전하는 3D AI 라이벌 차량과 주행 성능이 완전히 다릅니다! 결승선을 1위로 통과하세요.</p>
+        </div>
+        <button id="closeAiDuelBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-2 text-sm font-bold text-white cursor-pointer">닫기</button>
+      </div>
+      <div id="aiDuelTierGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- === MODAL 3: AI DUEL RESULT === -->
+  <div id="aiDuelResultModal" class="hidden fixed inset-0 z-[185] bg-black/85 backdrop-blur-md items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl border border-amber-400/60 bg-slate-950 p-6 text-center shadow-2xl">
+      <div id="aiDuelResIcon" class="text-5xl mb-2">🏆</div>
+      <h2 id="aiDuelResTitle" class="text-2xl font-black text-amber-300">AI 대결 우승!</h2>
+      <p id="aiDuelResSub" class="text-xs text-slate-300 mt-1">모든 라이벌을 제치고 1위로 결승선을 통과했습니다!</p>
+      <div class="my-4 rounded-xl bg-slate-900 border border-slate-800 p-4 text-xs space-y-2 text-left">
+        <div class="flex justify-between"><span class="text-slate-400">최종 순위</span><strong id="aiDuelResRank" class="text-amber-300 font-arcade">1위 / 4대</strong></div>
+        <div class="flex justify-between"><span class="text-slate-400">난이도</span><strong id="aiDuelResTier" class="text-white">보통</strong></div>
+        <div class="flex justify-between"><span class="text-slate-400">완주 기록</span><strong id="aiDuelResTime" class="text-cyan-300 font-arcade">00:42.10</strong></div>
+        <div class="flex justify-between"><span class="text-slate-400">우승 상금</span><strong id="aiDuelResReward" class="text-emerald-300 font-arcade">+450,000원 · +450코인</strong></div>
+      </div>
+      <div class="flex gap-2">
+        <button id="aiDuelRetryBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 text-white font-black text-xs cursor-pointer">다시 대결하기</button>
+        <button id="aiDuelDoneBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- === MODAL 4: POLICE / CCTV SPEEDING VIOLATION FINE PAYMENT UI === -->
+  <div id="trafficFineModal" class="hidden fixed inset-0 z-[195] bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl border-2 border-red-500/80 bg-slate-950 p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-red-500/30 pb-3 mb-3">
+        <div class="flex items-center gap-2.5">
+          <div id="fineSourceIcon" class="w-11 h-11 rounded-xl bg-red-600/25 border border-red-500/60 flex items-center justify-center text-2xl">📷</div>
+          <div>
+            <div class="text-[10px] font-black tracking-widest text-red-400">ROAD TRAFFIC ACT ENFORCEMENT</div>
+            <h2 id="fineModalTitle" class="text-lg font-black text-white">경찰 CCTV 속도위반 과태료 고지서</h2>
+          </div>
+        </div>
+        <span class="px-2 py-1 rounded bg-red-600 text-white font-black text-[10px]">단속 적발</span>
+      </div>
+
+      <div class="rounded-xl border border-slate-700 bg-slate-900 p-3 mb-3">
+        <div class="flex items-center justify-between text-[10px] text-rose-300 font-mono mb-2">
+          <span id="fineCamId">CAM-01 · 무인 과속단속 CCTV (과태료)</span>
+          <span id="fineTimestamp">2026-12-06 16:00:00</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="rounded-lg bg-slate-950 p-2 border border-slate-800"><div class="text-[10px] text-slate-400">제한속도</div><strong id="fineLimitVal" class="text-base font-arcade text-emerald-300">80 km/h</strong></div>
+          <div class="rounded-lg bg-red-950/40 p-2 border border-red-500/50"><div class="text-[10px] text-red-300">적발속도</div><strong id="fineActualVal" class="text-base font-arcade text-red-400">128 km/h</strong></div>
+          <div class="rounded-lg bg-slate-950 p-2 border border-slate-800"><div class="text-[10px] text-slate-400">초과속도</div><strong id="fineOverVal" class="text-base font-arcade text-amber-300">+48 km/h</strong></div>
+        </div>
+        <div class="mt-2.5 text-[11px] text-slate-300 space-y-1">
+          <div>• 위반 법규: <strong id="fineLawName" class="text-amber-300">도로교통법 (속도위반)</strong></div>
+          <div>• 단속 구간: <strong id="fineLocationText" class="text-cyan-300">경부고속도로 서울 구간</strong></div>
+          <div>• 적발 차량: <strong id="fineCarText" class="text-white">아반떼 하이웨이</strong></div>
+          <div>• 현재 보유 현금: <strong id="fineCurrentMoney" class="text-emerald-300 font-arcade">500,000원</strong></div>
+        </div>
+      </div>
+
+      <div id="fineRuleSummary" class="text-[11px] text-slate-300 mb-2 text-center">
+        무인 CCTV 속도위반 적발에 따라 <strong class="text-rose-300">과태료 20,000원</strong>을 납부해야 주행을 재개할 수 있습니다.
+      </div>
+      <div id="fineCrossRuleHint" class="text-[10px] text-slate-500 mb-3 text-center">
+        ※ 무인 CCTV 단속 = 과태료 20,000원 · 경찰 순찰차 현장 단속 = 범칙금 9,000원
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button id="payFine20kBtn" type="button" class="w-full py-3 px-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs shadow-lg cursor-pointer flex flex-col items-center">
+          <span>💳 CCTV 과태료 납부하기</span>
+          <span class="font-arcade text-sm mt-0.5">20,000원</span>
+        </button>
+        <button id="payPenalty9kBtn" type="button" class="hidden w-full py-3 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg cursor-pointer flex flex-col items-center">
+          <span>👮 경찰 범칙금 납부하기</span>
+          <span class="font-arcade text-sm mt-0.5">9,000원</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- === 부가 UI: 글로벌 커스텀 노선 모달 / 업적·칭호 / 레벨 가이드 === -->
+  <div id="customRouteModal" class="hidden fixed inset-0 z-[110] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-lg rounded-2xl border border-cyan-400/50 bg-slate-900 p-6 shadow-2xl text-slate-100 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+        <div class="flex items-center gap-2.5"><div class="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl">🌐</div><div><h2 class="text-lg font-black text-white">글로벌 도시 커스텀 노선 설계</h2><p class="text-xs text-slate-400">전 세계 도시로 나만의 테마 노선을 만드세요.</p></div></div>
+        <button id="closeCustomModal" class="text-slate-400 hover:text-white text-2xl font-bold px-2">×</button>
+      </div>
+      <div class="space-y-4 text-xs">
+        <div><label class="block font-bold text-slate-300 mb-1">노선 제목</label><input id="customRouteTitle" type="text" value="울트라 월드 투어" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block font-bold text-slate-300 mb-1">출발지 도시</label><select id="customRouteStartSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm"></select></div>
+          <div><label class="block font-bold text-slate-300 mb-1">목적지 도시</label><select id="customRouteEndSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm"></select></div>
+        </div>
+        <div><label class="block font-bold text-slate-300 mb-1">추천 경유지 (다중 선택)</label><select id="customRouteWaypointsSelect" multiple class="w-full h-32 bg-slate-950 border border-slate-700 rounded-xl p-2 text-white text-sm"></select></div>
+        <div><label class="block font-bold text-slate-300 mb-1">총 주행 거리 (km)</label><input id="customRouteDist" type="number" min="50" max="25000" value="1500" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm"></div>
+      </div>
+      <button id="saveCustomRouteBtn" class="w-full mt-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-black rounded-xl shadow-lg text-sm">글로벌 노선 생성</button>
+    </div>
+  </div>
+
+  <div id="ach-toast"><span style="font-size:24px;">🏆</span><div><div style="font-size:11px; font-weight:bold; color:#fbbf24;">업적 달성! 새 칭호 해금</div><div id="ach-toast-title" style="font-size:15px; font-weight:900;">칭호명</div></div></div>
+  <div id="ach-modal">
+    <div class="ach-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:10px;">
+        <div><div style="font-size:18px; font-weight:900;">🏆 업적 및 칭호</div><div style="font-size:12px; color:#94a3b8;">업적을 달성하고 원하는 칭호를 장착하세요!</div></div>
+        <button onclick="AchSystem.close()" style="background:none; border:none; color:#94a3b8; font-size:24px; cursor:pointer;">×</button>
+      </div>
+      <div id="ach-list"></div>
+      <button onclick="AchSystem.close()" style="width:100%; padding:10px; background:#1e293b; color:#fff; border:none; border-radius:10px; font-weight:bold; cursor:pointer;">닫기</button>
+    </div>
+  </div>
+
+  <div id="unified-toast" style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:9600;display:none;background:rgba(15,23,42,0.95);border:1px solid #38bdf8;color:#f8fafc;padding:9px 18px;border-radius:999px;font-size:13px;font-weight:800;box-shadow:0 10px 25px rgba(0,0,0,0.5);pointer-events:none;font-family:sans-serif;"></div>
+
+  <!-- === file:// 직접 더블클릭 호환 (CORS 없는 순서형 모듈 로드) === -->
+  <script src="js/routes.js"></script>
+  <script src="js/legacy-catalog.js"></script>
+  <script src="js/legacy-game.js"></script>
+  <script src="js/addons-ui.js"></script>
+  <script src="js/three-config.js"></script>
+  <script src="js/three-builders.js"></script>
+  <script src="js/three-engine.js"></script>
+
+  <!-- === Three.js r186 CDN 부트스트랩 (Dependency Injection) === -->
+  <script type="module" id="threejs-highway-bootstrap">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+    import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+    import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+    window.Highway3D?.boot(THREE, {
+      RoomEnvironment,
+      OrbitControls,
+      EffectComposer,
+      RenderPass,
+      UnrealBloomPass,
+      ShaderPass,
+      OutputPass,
+      GLTFLoader,
+      DRACOLoader,
+      KTX2Loader,
+      BufferGeometryUtils
+    });
+  </script>
+
+<script id="highway-vms-system">
+(() => {
+  'use strict';
+  const board = document.getElementById('highwayVmsBoard');
+  if (!board || board.dataset.initialized === '1') return;
+  board.dataset.initialized = '1';
+
+  const main = document.getElementById('vmsMainText');
+  const sub = document.getElementById('vmsSubText');
+  const live = document.getElementById('vmsLiveState');
+  const byId = id => document.getElementById(id);
+  let rotation = 0;
+  let lastTraffic = '';
+  let lastSegment = '';
+  let timer = null;
+  let activeMessage = null;
+
+  const advisories = [
+    {title:'🚧 전방 공사 구간', detail:'차로 변경에 주의하고 서행하세요', state:'공사 안내'},
+    {title:'🚗 전방 교통량 증가', detail:'안전거리를 충분히 확보하세요', state:'교통 안내'},
+    {title:'🌫️ 안개 주의 구간', detail:'시야 확보 · 감속 운행 권장', state:'기상 안내'},
+    {title:'🚑 긴급 차량 이동 중', detail:'진로를 양보하고 주변을 살펴보세요', state:'안전 안내'},
+    {title:'🛣️ 전방 차로 합류', detail:'방향지시등과 주변 차량을 확인하세요', state:'도로 안내'},
+    {title:'☀️ 전방 구간 원활', detail:'제한속도를 지키며 안전하게 주행하세요', state:'원활'},
+    {title:'🌧️ 노면 미끄럼 주의', detail:'급가속·급제동을 피하세요', state:'기상 안내'}
+  ];
+
+  function isDriving() {
+    const start = byId('startOverlay');
+    const over = byId('gameOverOverlay');
+    const victory = byId('victoryOverlay');
+    return !!start && start.classList.contains('hidden') &&
+      (!over || over.classList.contains('hidden')) &&
+      (!victory || victory.classList.contains('hidden'));
+  }
+
+  function getTraffic() {
+    return (byId('trafficJamBadge')?.textContent || '').trim();
+  }
+  function getSegment() {
+    return (byId('currentSegmentText')?.textContent || '').trim();
+  }
+  function getDistance() {
+    return (byId('distRemaining')?.textContent || '').trim();
+  }
+
+  function render(message, force=false) {
+    activeMessage = message;
+    main.textContent = message.title;
+    sub.textContent = message.detail;
+    live.textContent = message.state || '도로 정보';
+    // 화면 오버레이는 항상 숨기고 실제 3D 고속도로 안내전광판 표지판으로 메시지 전달
+    board.classList.add('vms-hidden');
+    window.__HIGHWAY_VMS_CURRENT__ = {
+      title: message.title,
+      detail: message.detail,
+      state: message.state || '도로 정보'
+    };
+    window.__THREE_HIGHWAY_3D__?.updateVmsSign?.(window.__HIGHWAY_VMS_CURRENT__);
+  }
+
+  function chooseMessage() {
+    const traffic = getTraffic();
+    const segment = getSegment();
+    const distance = getDistance();
+    let message;
+
+    if (/정체|혼잡|체증/.test(traffic)) {
+      message = {
+        title:'🚗 전방 교통 정체',
+        detail:'차간거리 유지 · 급차선 변경 금지',
+        state:'정체 정보'
+      };
+    } else if (/서행/.test(traffic)) {
+      message = {
+        title:'⚠️ 전방 서행 구간',
+        detail:'속도를 줄이고 앞차와 거리를 두세요',
+        state:'서행 정보'
+      };
+    } else {
+      message = advisories[rotation % advisories.length];
+    }
+
+    const route = segment ? `현재 구간 ${segment}` : '현재 구간 정보 확인 중';
+    const dist = distance ? ` · 목적지까지 ${distance}` : '';
+    message = {...message, detail:`${message.detail} · ${route}${dist}`};
+    render(message);
+    rotation++;
+    lastTraffic = traffic;
+    lastSegment = segment;
+  }
+
+  function refreshVisibility() {
+    if (!isDriving()) board.classList.add('vms-hidden');
+    else if (!activeMessage) chooseMessage();
+    else board.classList.remove('vms-hidden');
+  }
+
+  const observedIds = ['trafficJamBadge','currentSegmentText','startOverlay','gameOverOverlay','victoryOverlay'];
+  const observer = new MutationObserver(() => {
+    if (!isDriving()) {
+      board.classList.add('vms-hidden');
+      return;
+    }
+    const traffic = getTraffic();
+    const segment = getSegment();
+    if (traffic !== lastTraffic || segment !== lastSegment) chooseMessage();
+  });
+  observedIds.forEach(id => {
+    const el = byId(id);
+    if (el) observer.observe(el, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']});
+  });
+
+  timer = window.setInterval(() => {
+    if (!isDriving()) {
+      board.classList.add('vms-hidden');
+      return;
+    }
+    chooseMessage();
+  }, 16000);
+
+  document.addEventListener('visibilitychange', refreshVisibility);
+  refreshVisibility();
+})();
+</script>
+
+
+<script id="traffic-control-room-system">
+(() => {
+  'use strict';
+  if (window.__trafficControlRoomInitialized) return;
+  window.__trafficControlRoomInitialized = true;
+
+  const $ = id => document.getElementById(id);
+  const modal = $('trafficControlRoomModal');
+  if (!modal) return;
+
+  const state = {
+    patrol: 'idle',
+    roadwork: false,
+    incident: false,
+    logs: [],
+    patrolStartedAt: 0,
+    patrolTimer: null,
+    previousTrafficText: ''
+  };
+
+  const getText = (id, fallback='정보 없음') => ($(id)?.textContent || '').trim() || fallback;
+  const setText = (id, value) => { if ($(id)) $(id).textContent = value; };
+
+  function log(message, type='info') {
+    const time = new Date().toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    state.logs.unshift({time, message, type});
+    state.logs = state.logs.slice(0, 30);
+    renderLogs();
+  }
+
+  function renderLogs() {
+    const list = $('tcrLogList');
+    if (!list) return;
+    if (!state.logs.length) {
+      list.innerHTML = '<div class="text-slate-500">아직 기록이 없습니다.</div>';
+      return;
+    }
+    const colors = {info:'text-cyan-200', warning:'text-amber-200', danger:'text-rose-200', success:'text-emerald-200'};
+    list.innerHTML = state.logs.map(item =>
+      `<div class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2"><span class="mr-2 font-mono text-slate-500">${item.time}</span><span class="${colors[item.type] || colors.info}">${item.message}</span></div>`
+    ).join('');
+  }
+
+  function refreshDashboard() {
+    setText('tcrTrafficValue', getText('trafficJamBadge', '원활'));
+    setText('tcrSegmentValue', getText('currentSegmentText', '구간 확인 중'));
+    setText('tcrDistanceValue', getText('distRemaining', '-'));
+    setText('tcrAiValue', getText('aiCountHud', '-'));
+  }
+
+  function open() {
+    refreshDashboard();
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+  function close() {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  function setPatrolStatus(status, detail) {
+    state.patrol = status;
+    const active = status === 'dispatched';
+    setText('tcrPatrolBadge', active ? '출동 중' : '대기 중');
+    setText('tcrPatrolStatus', active ? '🚓 현장 이동 중' : '차고 대기');
+    setText('tcrPatrolDetail', detail || (active ? '순찰차가 현재 구간으로 이동하고 있습니다.' : '출동 명령을 기다리고 있습니다.'));
+    if ($('tcrPatrolProgress')) $('tcrPatrolProgress').style.width = active ? '68%' : '0%';
+  }
+
+  function dispatchPatrol() {
+    if (state.patrol === 'dispatched') {
+      log('순찰차가 이미 출동 중입니다.', 'warning');
+      return;
+    }
+    setPatrolStatus('dispatched', `출동 위치: ${getText('currentSegmentText', '현재 구간')}`);
+    log(`순찰차 출동 — ${getText('currentSegmentText', '현재 구간')}`, 'success');
+    if (state.patrolTimer) clearTimeout(state.patrolTimer);
+    state.patrolTimer = setTimeout(() => {
+      if (state.patrol !== 'dispatched') return;
+      setPatrolStatus('idle', '순찰 임무를 마치고 차고로 복귀했습니다.');
+      log('순찰차 현장 확인 완료 · 차고 복귀', 'success');
+    }, 25000);
+  }
+
+  function returnPatrol() {
+    if (state.patrolTimer) clearTimeout(state.patrolTimer);
+    state.patrolTimer = null;
+    setPatrolStatus('idle', '차고 복귀 명령이 완료되었습니다.');
+    log('순찰차 차고 복귀', 'info');
+  }
+
+  function startRoadwork() {
+    if (state.roadwork) {
+      log('이미 공사가 진행 중입니다.', 'warning');
+      return;
+    }
+    state.roadwork = true;
+    setText('tcrRoadworkBadge', '공사 진행 중');
+    setText('tcrRoadworkStatus', '🚧 차로 일부 통제');
+    setText('tcrRoadworkDetail', `${getText('currentSegmentText', '현재 구간')} · 공사 안내가 전광판에 표시됩니다.`);
+    log(`도로 공사 시작 — ${getText('currentSegmentText', '현재 구간')}`, 'warning');
+    const vmsTitle = $('vmsMainText');
+    const vmsSub = $('vmsSubText');
+    const vmsState = $('vmsLiveState');
+    if (vmsTitle) vmsTitle.textContent = '🚧 전방 공사 구간';
+    if (vmsSub) vmsSub.textContent = '차로 변경에 주의하고 서행하세요';
+    if (vmsState) vmsState.textContent = '공사 안내';
+    if ($('highwayVmsBoard')) $('highwayVmsBoard').classList.remove('vms-hidden');
+  }
+
+  function endRoadwork() {
+    if (!state.roadwork) {
+      log('종료할 공사 구간이 없습니다.', 'info');
+      return;
+    }
+    state.roadwork = false;
+    setText('tcrRoadworkBadge', '공사 없음');
+    setText('tcrRoadworkStatus', '정상 통행');
+    setText('tcrRoadworkDetail', '현재 등록된 공사 구간이 없습니다.');
+    log('도로 공사 종료 — 통행 재개', 'success');
+  }
+
+  function createIncident() {
+    if (state.incident) {
+      log('이미 처리 중인 긴급 상황이 있습니다.', 'warning');
+      return;
+    }
+    state.incident = true;
+    setText('tcrIncidentBadge', '대응 필요');
+    setText('tcrIncidentTitle', '🚨 교통 사고 상황 접수');
+    setText('tcrIncidentDetail', `${getText('currentSegmentText', '현재 구간')} · 안전 안내 및 순찰차 출동이 필요합니다.`);
+    log(`교통 사고 상황 접수 — ${getText('currentSegmentText', '현재 구간')}`, 'danger');
+    if (state.patrol !== 'dispatched') dispatchPatrol();
+    const toast = $('event3dToast');
+    if (toast) {
+      toast.textContent = '🚨 교통상황실: 사고 상황 접수 · 안전 운행';
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 5000);
+    }
+  }
+
+  function resolveIncident() {
+    if (!state.incident) {
+      log('종료할 긴급 상황이 없습니다.', 'info');
+      return;
+    }
+    state.incident = false;
+    setText('tcrIncidentBadge', '상황 종료');
+    setText('tcrIncidentTitle', '✅ 긴급 상황이 종료되었습니다.');
+    setText('tcrIncidentDetail', '현장 확인이 완료되었습니다. 안전 운행을 계속하세요.');
+    log('교통 사고 상황 종료 — 도로 상황 확인 완료', 'success');
+  }
+
+  $('openTrafficControlRoomBtn')?.addEventListener('click', open);
+  $('closeTrafficControlRoomBtn')?.addEventListener('click', close);
+  $('tcrDispatchPatrolBtn')?.addEventListener('click', dispatchPatrol);
+  $('tcrReturnPatrolBtn')?.addEventListener('click', returnPatrol);
+  $('tcrStartRoadworkBtn')?.addEventListener('click', startRoadwork);
+  $('tcrEndRoadworkBtn')?.addEventListener('click', endRoadwork);
+  $('tcrCreateIncidentBtn')?.addEventListener('click', createIncident);
+  $('tcrResolveIncidentBtn')?.addEventListener('click', resolveIncident);
+  $('tcrClearLogBtn')?.addEventListener('click', () => { state.logs = []; renderLogs(); });
+  modal.addEventListener('click', event => { if (event.target === modal) close(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.classList.contains('hidden')) close(); });
+
+  const refreshTimer = setInterval(() => {
+    if (!modal.classList.contains('hidden')) refreshDashboard();
+    if (state.roadwork) {
+      const title = $('vmsMainText');
+      if (title && !title.textContent.includes('공사')) {
+        title.textContent = '🚧 전방 공사 구간';
+        setText('vmsSubText', '차로 변경에 주의하고 서행하세요');
+        setText('vmsLiveState', '공사 안내');
+      }
+    }
+  }, 1200);
+
+  window.addEventListener('beforeunload', () => {
+    clearInterval(refreshTimer);
+    if (state.patrolTimer) clearTimeout(state.patrolTimer);
+  });
+  log('교통상황실 시스템 온라인', 'success');
+})();
+</script>
+
+<script id="season-weather-system">
+/* 계절 연출은 three-engine.js의 3D 계절·가로수 시스템으로 통합됨 */
+</script>
+
+
+<!-- 신규 기능: 개인 차고 / 중고차 거래 / 세계 여행 / 나만의 도로 -->
+<div id="wgmGarage" class="wgm-modal" role="dialog" aria-modal="true" aria-label="개인 차고"><section class="wgm-card">
+ <div class="flex items-center justify-between gap-3 mb-4"><div><h2>🏠 나의 개인 차고</h2><p class="wgm-muted">수집한 차량을 보관하고 나만의 컬렉션을 관리하세요. (게임 내 실제 장착 차량과는 별도 컬렉션입니다.)</p></div><button class="wgm-btn" onclick="WGM.closeAll()">✕ 닫기</button></div>
+ <div class="flex flex-wrap gap-2 mb-4"><select id="wgmGarageSelect" class="wgm-input" style="max-width:280px"></select><button class="wgm-primary" onclick="WGM.addCar()">＋ 차량 컬렉션에 추가</button></div>
+ <div id="wgmGarageGrid" class="wgm-grid"></div><p id="wgmGarageEmpty" class="wgm-muted mt-3" hidden>아직 등록된 차량이 없습니다. 차량을 추가해 보세요.</p>
+</section></div>
+<div id="wgmMarket" class="wgm-modal" role="dialog" aria-modal="true" aria-label="중고차 거래소"><section class="wgm-card">
+ <div class="flex items-center justify-between gap-3 mb-4"><div><h2>🔄 중고차 거래소</h2><p class="wgm-muted">중고차를 구매하거나 보유 차량을 판매할 수 있습니다. 거래 금액은 게임 현금 HUD와 연동됩니다.</p></div><button class="wgm-btn" onclick="WGM.closeAll()">✕ 닫기</button></div>
+ <div class="flex flex-wrap justify-between gap-2 mb-3"><span class="wgm-good font-black">보유 현금: <b id="wgmMarketMoney">-</b></span><span class="wgm-muted">차량 거래는 개인 차고 컬렉션에 반영됩니다.</span></div><div id="wgmMarketGrid" class="wgm-grid"></div>
+ <div class="mt-5 border-t border-slate-700 pt-4"><h3 class="font-black text-white mb-2">내 차량 판매</h3><div id="wgmSellGrid" class="wgm-grid"></div></div>
+</section></div>
+<div id="wgmWorld" class="wgm-modal" role="dialog" aria-modal="true" aria-label="세계 여행"><section class="wgm-card">
+ <div class="flex items-center justify-between gap-3 mb-4"><div><h2>🌍 세계 여행 터미널</h2><p class="wgm-muted">지역을 해금하고 여행 목적지를 선택하세요. 선택한 지역은 노선 표시와 여행 기록에 반영됩니다.</p></div><button class="wgm-btn" onclick="WGM.closeAll()">✕ 닫기</button></div>
+ <div id="wgmWorldGrid" class="wgm-grid"></div><p class="wgm-muted mt-3">※ 현재 버전의 세계 여행은 지역 선택·해금·노선 표기를 제공하며, 별도 해외 3D 맵 지형은 추가하지 않습니다.</p>
+</section></div>
+<div id="wgmRoad" class="wgm-modal" role="dialog" aria-modal="true" aria-label="나만의 도로 제작"><section class="wgm-card">
+ <div class="flex items-center justify-between gap-3 mb-4"><div><h2>🛣️ 나만의 도로 제작소</h2><p class="wgm-muted">도로 이름과 출발지·도착지·도로 유형을 정해 나만의 노선을 저장하세요.</p></div><button class="wgm-btn" onclick="WGM.closeAll()">✕ 닫기</button></div>
+ <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-3"><input id="wgmRoadName" class="wgm-input" maxlength="24" placeholder="도로 이름 (예: 별빛 고속도로)"><input id="wgmRoadFrom" class="wgm-input" maxlength="18" placeholder="출발지"><input id="wgmRoadTo" class="wgm-input" maxlength="18" placeholder="도착지"><select id="wgmRoadType" class="wgm-input"><option value="고속도로">고속도로</option><option value="해안도로">해안도로</option><option value="산악도로">산악도로</option><option value="도심도로">도심도로</option><option value="환상도로">환상도로</option></select></div>
+ <button class="wgm-primary mb-4" onclick="WGM.createRoad()">＋ 내 도로 저장</button><div id="wgmRoadList" class="wgm-grid"></div><p class="wgm-muted mt-3">※ 제작한 노선은 저장·선택·HUD 표시가 가능하며, 기존 3D 도로의 실제 지형·경로 좌표를 새로 생성하는 편집기는 아닙니다.</p>
+</section></div>
+
+
+<script id="world-garage-market-road-system">
+(() => {
+ 'use strict';
+ const KEY='highway_wgm_save_v1';
+ const $=id=>document.getElementById(id);
+ const defaultState={garage:['기본 경차'],favorite:'기본 경차',unlocked:['대한민국'],region:'대한민국',roads:[]};
+ let state;
+ try{state={...defaultState,...JSON.parse(localStorage.getItem(KEY)||'{}')};}catch(e){state={...defaultState};}
+ state.garage=Array.isArray(state.garage)?state.garage:['기본 경차'];
+ state.unlocked=Array.isArray(state.unlocked)?state.unlocked:['대한민국'];
+ state.roads=Array.isArray(state.roads)?state.roads:[];
+ const catalog=[
+  {name:'기본 경차',price:0,sell:12000,icon:'🚗'},
+  {name:'스포츠 쿠페',price:85000,sell:52000,icon:'🏎️'},
+  {name:'전기 세단',price:125000,sell:78000,icon:'🚙'},
+  {name:'오프로드 SUV',price:165000,sell:99000,icon:'🚙'},
+  {name:'슈퍼카 GT',price:260000,sell:170000,icon:'🏎️'},
+  {name:'클래식 머슬카',price:195000,sell:120000,icon:'🚘'},
+  {name:'럭셔리 리무진',price:310000,sell:205000,icon:'🚖'},
+  {name:'하이퍼 전기차',price:420000,sell:285000,icon:'⚡'}
+ ];
+ const regions=[
+  {name:'대한민국',city:'서울 → 부산',fee:0,icon:'🇰🇷',desc:'기본 여행 지역'},
+  {name:'일본',city:'도쿄 → 오사카',fee:80000,icon:'🇯🇵',desc:'도시와 해안 풍경'},
+  {name:'미국',city:'로스앤젤레스 → 라스베이거스',fee:180000,icon:'🇺🇸',desc:'넓은 사막 횡단 코스'},
+  {name:'프랑스',city:'파리 → 리옹',fee:230000,icon:'🇫🇷',desc:'유럽 여행 코스'},
+  {name:'스위스',city:'취리히 → 인터라켄',fee:300000,icon:'🇨🇭',desc:'산악 풍경 여행'},
+  {name:'호주',city:'시드니 → 멜버른',fee:260000,icon:'🇦🇺',desc:'해안 장거리 여행'}
+ ];
+ function money(){const el=$('hudMoneyKRW');return el?Number((el.textContent||'').replace(/[^0-9]/g,''))||0:0;}
+ function setMoney(n){const v=Math.max(0,Math.floor(n));if($('hudMoneyKRW'))$('hudMoneyKRW').textContent=v.toLocaleString('ko-KR')+'원';if($('startBankMoneyKRW'))$('startBankMoneyKRW').textContent=v.toLocaleString('ko-KR')+'원';if($('shop3dMoney'))$('shop3dMoney').textContent=v.toLocaleString('ko-KR')+'원';}
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){alert('저장 공간에 접근할 수 없습니다.');}}
+ function open(name){closeAll();const el=$('wgm'+name[0].toUpperCase()+name.slice(1));if(el)el.classList.add('show');render();}
+ function closeAll(){document.querySelectorAll('.wgm-modal').forEach(x=>x.classList.remove('show'));}
+ function renderGarage(){
+  const sel=$('wgmGarageSelect');if(sel){sel.innerHTML='';catalog.forEach(c=>{const o=document.createElement('option');o.value=c.name;o.textContent=c.icon+' '+c.name;if(state.garage.includes(c.name))o.disabled=true;sel.appendChild(o);});}
+  const grid=$('wgmGarageGrid');if(!grid)return;grid.innerHTML='';$('wgmGarageEmpty').hidden=state.garage.length>0;
+  state.garage.forEach(name=>{const c=catalog.find(x=>x.name===name)||{name,icon:'🚘'};const card=document.createElement('article');card.className='wgm-item';card.innerHTML=`<div class="text-4xl">${c.icon}</div><strong></strong><div class="wgm-muted">${state.favorite===name?'⭐ 대표 차량':'개인 컬렉션 차량'}</div><div class="flex gap-2 mt-auto"><button class="wgm-btn" data-fav="">⭐ 대표 설정</button><button class="wgm-btn" data-remove="">컬렉션 제외</button></div>`;card.querySelector('strong').textContent=name;card.querySelector('[data-fav]').onclick=()=>{state.favorite=name;save();renderGarage();};card.querySelector('[data-remove]').onclick=()=>{if(name==='기본 경차'){alert('기본 경차는 컬렉션에서 제외할 수 없습니다.');return;}state.garage=state.garage.filter(x=>x!==name);if(state.favorite===name)state.favorite='기본 경차';save();render();};grid.appendChild(card);});
+ }
+ function addCar(){const name=$('wgmGarageSelect')?.value;if(!name||state.garage.includes(name)){alert('이미 보유한 차량입니다.');return;}state.garage.push(name);save();render();}
+ function renderMarket(){
+  $('wgmMarketMoney').textContent=money().toLocaleString('ko-KR')+'원';const grid=$('wgmMarketGrid');grid.innerHTML='';
+  catalog.filter(c=>c.name!=='기본 경차').forEach(c=>{const owned=state.garage.includes(c.name);const card=document.createElement('article');card.className='wgm-item';card.innerHTML=`<div class="text-3xl">${c.icon}</div><strong></strong><div class="wgm-muted">판매 가격: ${c.price.toLocaleString('ko-KR')}원</div><button class="wgm-primary" ${owned?'disabled':''}>${owned?'이미 보유 중':'구매하기'}</button>`;card.querySelector('strong').textContent=c.name;const btn=card.querySelector('button');if(owned){btn.style.opacity='.5';}else btn.onclick=()=>{if(money()<c.price){alert('현금이 부족합니다.');return;}setMoney(money()-c.price);state.garage.push(c.name);save();render();alert(c.name+' 구매 완료! 개인 차고에 추가됐습니다.');};grid.appendChild(card);});
+  const sell=$('wgmSellGrid');sell.innerHTML='';state.garage.filter(n=>n!=='기본 경차').forEach(name=>{const c=catalog.find(x=>x.name===name)||{name,sell:10000,icon:'🚘'};const card=document.createElement('article');card.className='wgm-item';card.innerHTML=`<strong></strong><div class="wgm-muted">판매 대금: ${c.sell.toLocaleString('ko-KR')}원</div><button class="wgm-btn">차량 판매</button>`;card.querySelector('strong').textContent=c.icon+' '+name;card.querySelector('button').onclick=()=>{if(!confirm(name+' 차량을 '+c.sell.toLocaleString('ko-KR')+'원에 판매할까요?'))return;state.garage=state.garage.filter(x=>x!==name);setMoney(money()+c.sell);if(state.favorite===name)state.favorite='기본 경차';save();render();};sell.appendChild(card);});if(!sell.children.length)sell.innerHTML='<p class="wgm-muted">판매할 차량이 없습니다. 먼저 중고차를 구매하거나 차고에 추가하세요.</p>';
+ }
+ function renderWorld(){const grid=$('wgmWorldGrid');grid.innerHTML='';regions.forEach(r=>{const unlocked=state.unlocked.includes(r.name),selected=state.region===r.name;const card=document.createElement('article');card.className='wgm-item';card.innerHTML=`<div class="text-3xl">${r.icon}</div><strong></strong><div class="wgm-muted"></div><div class="wgm-muted">${r.fee?`여행 해금 비용: ${r.fee.toLocaleString('ko-KR')}원`:'무료'}</div><button class="wgm-primary">${selected?'현재 여행 지역':unlocked?'이 지역으로 이동': '지역 해금'}</button>`;card.querySelector('strong').textContent=r.name;card.querySelectorAll('.wgm-muted')[0].textContent=r.city+' · '+r.desc;const b=card.querySelector('button');if(selected){b.disabled=true;b.style.opacity='.55';}else b.onclick=()=>{if(!unlocked){if(money()<r.fee){alert('여행 비용이 부족합니다.');return;}setMoney(money()-r.fee);state.unlocked.push(r.name);}state.region=r.name;save();updateRouteLabel(r.name+' · '+r.city);renderWorld();alert(r.name+' 여행 지역을 선택했습니다!');};grid.appendChild(card);});}
+ function updateRouteLabel(label){if($('currentRouteTitle'))$('currentRouteTitle').textContent=label;if($('currentSegmentText'))$('currentSegmentText').textContent=label;}
+ function renderRoads(){const grid=$('wgmRoadList');grid.innerHTML='';if(!state.roads.length){grid.innerHTML='<p class="wgm-muted">아직 제작한 도로가 없습니다.</p>';return;}state.roads.forEach((r,i)=>{const card=document.createElement('article');card.className='wgm-item';card.innerHTML=`<div class="text-2xl">🛣️</div><strong></strong><div class="wgm-muted"></div><div class="flex gap-2"><button class="wgm-primary">이 노선 선택</button><button class="wgm-btn">삭제</button></div>`;card.querySelector('strong').textContent=r.name;card.querySelector('.wgm-muted').textContent=`${r.from} → ${r.to} · ${r.type}`;card.querySelector('.wgm-primary').onclick=()=>{updateRouteLabel(r.name+' ('+r.from+' → '+r.to+')');alert('노선 표시를 변경했습니다. 실제 3D 도로 경로는 기존 노선과 동일합니다.');};card.querySelector('.wgm-btn').onclick=()=>{state.roads.splice(i,1);save();renderRoads();};grid.appendChild(card);});}
+ function createRoad(){const name=$('wgmRoadName').value.trim(),from=$('wgmRoadFrom').value.trim(),to=$('wgmRoadTo').value.trim(),type=$('wgmRoadType').value;if(!name||!from||!to){alert('도로 이름, 출발지, 도착지를 모두 입력해 주세요.');return;}if(state.roads.length>=20){alert('나만의 도로는 최대 20개까지 저장할 수 있습니다.');return;}state.roads.push({name,from,to,type});save();$('wgmRoadName').value='';$('wgmRoadFrom').value='';$('wgmRoadTo').value='';renderRoads();}
+ function render(){renderGarage();renderMarket();renderWorld();renderRoads();}
+ window.WGM={open,closeAll,addCar,createRoad};
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll();});
+ document.querySelectorAll('.wgm-modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeAll();}));
+ render();
+})();
+</script>
+
+
+<!-- 도시 주민 시스템: 주민 대화 / 의뢰 / 시간대 / 날씨 / 인구 통계 -->
+<div id="residentToast" role="status" aria-live="polite"></div>
+<div id="residentSystemModal" class="resident-modal" role="dialog" aria-modal="true" aria-labelledby="residentSystemTitle">
+  <section class="resident-card">
+    <div class="flex items-center justify-between gap-3 border-b border-lime-500/30 pb-3 mb-3">
+      <div><h2 id="residentSystemTitle" class="text-xl font-black text-lime-200">🚶 도시 주민 센터</h2><p class="resident-muted mt-1">주민과 대화하고 의뢰를 받아 도시 생활 콘텐츠를 즐겨 보세요.</p></div>
+      <button id="residentSystemClose" class="text-slate-400 hover:text-white text-2xl px-2" aria-label="닫기">✕</button>
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+      <div class="resident-tile"><div class="resident-muted">현재 예상 인구</div><strong id="residentPopulation" class="text-2xl text-lime-300">12명</strong></div>
+      <div class="resident-tile"><div class="resident-muted">현재 시간대</div><strong id="residentDayPhase" class="text-lg text-cyan-200">낮</strong></div>
+      <div class="resident-tile"><div class="resident-muted">대화한 주민</div><strong id="residentTalkCount" class="text-lg text-amber-300">0명</strong></div>
+      <div class="resident-tile"><div class="resident-muted">완료한 의뢰</div><strong id="residentQuestCount" class="text-lg text-fuchsia-300">0개</strong></div>
+    </div>
+    <div class="resident-tile mb-3">
+      <div class="flex flex-wrap justify-between gap-2 items-center"><strong class="text-sm text-white">🌦️ 도시 상황</strong><span id="residentWeatherText" class="resident-muted">날씨 확인 중</span></div>
+      <p id="residentCityText" class="resident-muted mt-1">현재 구간 주민센터에서 주민 목록과 의뢰를 확인할 수 있습니다.</p>
+      <div class="resident-muted mt-1">※ 주민 수와 보행 모습은 게임 내 연출용 시뮬레이션 수치입니다.</div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2"><strong class="text-sm text-white">🧑‍🤝‍🧑 주민 목록</strong><span class="resident-muted">주민 목록에서 대화할 주민을 선택하세요.</span></div>
+    <div id="residentDirectory" class="resident-grid"></div>
+    <div class="resident-tile mt-3">
+      <div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-sm text-white">📦 진행 중인 주민 의뢰</strong><span id="residentQuestStatus" class="resident-muted">진행 중인 의뢰 없음</span></div>
+      <div id="residentQuestDetail" class="resident-muted mt-2">주민과 대화해 의뢰를 받아 보세요.</div>
+      <div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-2"><div id="residentQuestBar" class="h-full bg-gradient-to-r from-lime-500 to-emerald-400" style="width:0%"></div></div>
+      <div class="flex flex-wrap gap-2 mt-3"><button id="residentQuestCancel" class="resident-btn" disabled>의뢰 포기</button></div>
+    </div>
+    <div class="flex justify-end mt-4"><button id="residentSystemDone" class="resident-btn">확인</button></div>
+  </section>
+</div>
+<div id="residentDialogModal" class="resident-modal" role="dialog" aria-modal="true" aria-labelledby="residentDialogName">
+  <section class="resident-card" style="max-width:480px">
+    <div class="flex items-center justify-between gap-3 mb-3"><div><div class="resident-muted">주민과 대화 중</div><h2 id="residentDialogName" class="text-xl font-black text-lime-200">주민</h2></div><button id="residentDialogClose" class="text-slate-400 text-2xl px-2" aria-label="대화 닫기">✕</button></div>
+    <div class="resident-dialog"><div id="residentDialogAvatar" class="text-5xl text-center mb-2">🧑</div><p id="residentDialogText" class="text-sm text-slate-100 leading-relaxed">안녕하세요!</p></div>
+    <div class="resident-tile mt-3"><strong class="text-sm text-amber-200">📨 주민의 부탁</strong><p id="residentDialogQuest" class="resident-muted mt-1">간단한 의뢰가 있습니다.</p><div id="residentDialogReward" class="text-xs font-black text-emerald-300 mt-2"></div></div>
+    <div class="flex flex-wrap gap-2 mt-3"><button id="residentAcceptQuest" class="resident-btn">의뢰 수락</button><button id="residentDialogBack" class="resident-btn" style="background:#334155;border-color:#64748b">나중에</button></div>
+  </section>
+</div>
+
+
+<script id="resident-system">
+(() => {
+  'use strict';
+  if (window.__highwayResidentSystemReady) return;
+  window.__highwayResidentSystemReady = true;
+  const $ = id => document.getElementById(id);
+
+  const SAVE_KEY = 'highway_resident_system_v1';
+  const people = [
+    {id:'minji',name:'민지',avatar:'👩🏻',role:'학생',hello:'안녕하세요! 오늘은 날씨가 좋아서 산책하고 있어요.',quest:'주민 두 명과 인사하고 오시면 작은 선물을 드릴게요.',type:'talk',goal:2,reward:18000,coins:8},
+    {id:'junho',name:'준호',avatar:'🧑🏻‍🔧',role:'정비사',hello:'차량 상태는 괜찮나요? 안전하게 운전하세요!',quest:'주행 거리를 2km 채워 주세요. 도로 풍경을 구경하고 싶어요.',type:'distance',goal:2,reward:25000,coins:10},
+    {id:'seoyeon',name:'서연',avatar:'👩🏼‍🍳',role:'카페 직원',hello:'근처 카페에 들러 쉬어 가세요!',quest:'도로 아이템을 2개 모아 오시면 간식 쿠폰을 드릴게요.',type:'items',goal:2,reward:16000,coins:12},
+    {id:'doyun',name:'도윤',avatar:'🧑🏻‍🚒',role:'안전 안내원',hello:'안전벨트와 제한속도 확인하셨죠?',quest:'제한속도 안에서 60초 동안 안전하게 주행해 주세요.',type:'safe',goal:60,reward:30000,coins:15},
+    {id:'yuna',name:'유나',avatar:'👩🏻‍🎓',role:'대학생',hello:'버스를 기다리는 중이에요. 좋은 하루 보내세요!',quest:'다른 주민 한 명과 대화를 나눠 주세요.',type:'talk',goal:1,reward:12000,coins:5},
+    {id:'taesung',name:'태성',avatar:'👨🏻‍🌾',role:'농부',hello:'오늘은 시장에 가는 날입니다!',quest:'주행 거리 1km를 달성하면 지역 특산품을 드릴게요.',type:'distance',goal:1,reward:14000,coins:7},
+    {id:'haneul',name:'하늘',avatar:'👩🏻‍🦰',role:'여행객',hello:'이 근처에 멋진 풍경이 많네요!',quest:'도로 아이템 1개를 찾아 주세요.',type:'items',goal:1,reward:11000,coins:6},
+    {id:'sumin',name:'수민',avatar:'🧑🏽‍💼',role:'직장인',hello:'퇴근길이에요. 오늘도 수고 많으셨어요.',quest:'안전 속도로 30초 주행해 주시면 보상을 드릴게요.',type:'safe',goal:30,reward:15000,coins:8}
+  ];
+  const questNames = {talk:'주민과 대화하기',distance:'주행 거리 달성',items:'도로 아이템 모으기',safe:'안전 운전하기'};
+  let state = {talked:[],completed:0,active:null};
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    state = {...state,...saved};
+    if (!Array.isArray(state.talked)) state.talked = [];
+    state.completed = Math.max(0, Number(state.completed) || 0);
+  } catch (_) {}
+  let selectedPerson = null;
+  let lastDistance = null;
+  let lastItems = null;
+  let lastTick = performance.now();
+  let safeSeconds = 0;
+  let phaseIndex = 1;
+  let phaseElapsed = 0;
+  let toastTimer = 0;
+  let lastPopulation = 12;
+
+  const phases = [
+    {name:'아침',population:11,icon:'🌅'},
+    {name:'낮',population:18,icon:'☀️'},
+    {name:'저녁',population:13,icon:'🌇'},
+    {name:'밤',population:5,icon:'🌙'}
+  ];
+  const byId = id => $(id);
+  function save(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (_) {} }
+  function readNum(id){ const el=$(id); return el ? (Number((el.textContent||'').replace(/[^0-9]/g,''))||0) : 0; }
+  function setMoney(n){
+    const value=Math.max(0,Math.floor(n));
+    ['hudMoneyKRW','startBankMoneyKRW','shop3dMoney'].forEach(id=>{const el=$(id);if(el)el.textContent=value.toLocaleString('ko-KR')+'원';});
+  }
+  function setCoins(n){
+    const value=Math.max(0,Math.floor(n));
+    ['hudCoins','totalBankCoins','garageCoinBalance','tuningCoins'].forEach(id=>{const el=$(id);if(el)el.textContent=value.toLocaleString('ko-KR');});
+  }
+  function toast(message){
+    const el=$('residentToast'); if(!el)return;
+    el.textContent=message;el.classList.add('show');
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2400);
+  }
+  function isDriving(){
+    const start=$('startOverlay'),over=$('gameOverOverlay'),victory=$('victoryOverlay');
+    return !!start && start.classList.contains('hidden') &&
+      (!over || over.classList.contains('hidden')) &&
+      (!victory || victory.classList.contains('hidden'));
+  }
+  function parseKm(text){
+    const match=String(text||'').replace(/,/g,'').match(/([\d.]+)\s*km/i);
+    return match ? Number(match[1]) : null;
+  }
+  function phase(){return phases[phaseIndex];}
+  function weather(){
+    const overlay=$('seasonWeatherOverlay');
+    return overlay?.dataset.weather || 'sunny';
+  }
+  function weatherLabel(key){
+    return ({sunny:'맑음 ☀️',cloudy:'흐림 ☁️',rain:'비 🌧️',snow:'눈 ❄️',fog:'안개 🌫️'})[key] || '날씨 변화';
+  }
+  function population(){
+    const base=phase().population;
+    const w=weather();
+    return Math.max(2,base-(w==='rain'?4:w==='snow'?3:w==='fog'?2:0));
+  }
+  function renderStats(){
+    const pop=population();lastPopulation=pop;
+    if($('residentPopulation'))$('residentPopulation').textContent=pop+'명';
+    if($('residentHeaderCount'))$('residentHeaderCount').textContent=pop;
+    if($('residentDayPhase'))$('residentDayPhase').textContent=phase().icon+' '+phase().name;
+    if($('residentTalkCount'))$('residentTalkCount').textContent=state.talked.length+'명';
+    if($('residentQuestCount'))$('residentQuestCount').textContent=state.completed+'개';
+    if($('residentWeatherText'))$('residentWeatherText').textContent=weatherLabel(weather());
+    const segment=$('currentSegmentText')?.textContent || '현재 도로 구간';
+    if($('residentCityText'))$('residentCityText').textContent=segment+' 주변 주민들이 활동 중입니다. 시간대와 날씨에 따라 예상 인구 통계만 변합니다. 도로 위 보행 주민은 등장하지 않습니다.';
+    renderQuest();
+  }
+  function renderDirectory(){
+    const grid=$('residentDirectory'); if(!grid)return;
+    grid.innerHTML='';
+    people.forEach(person=>{
+      const tile=document.createElement('article');tile.className='resident-tile';
+      tile.innerHTML='<div class="text-3xl mb-1"></div><strong class="text-sm text-white"></strong><div class="resident-muted"></div><button class="resident-btn mt-3">대화하기</button>';
+      tile.querySelector('.text-3xl').textContent=person.avatar;
+      tile.querySelector('strong').textContent=person.name;
+      tile.querySelector('.resident-muted').textContent=person.role+(state.talked.includes(person.id)?' · 대화 완료':'');
+      tile.querySelector('button').addEventListener('click',()=>openDialog(person));
+      grid.appendChild(tile);
+    });
+  }
+  function renderQuest(){
+    const q=state.active;
+    const detail=$('residentQuestDetail'),status=$('residentQuestStatus'),bar=$('residentQuestBar'),cancel=$('residentQuestCancel');
+    if(!detail||!status||!bar)return;
+    if(!q){
+      status.textContent='진행 중인 의뢰 없음';detail.textContent='주민과 대화해 의뢰를 받아 보세요.';bar.style.width='0%';if(cancel)cancel.disabled=true;return;
+    }
+    const pct=Math.min(100,Math.round((q.progress/q.goal)*100));
+    status.textContent='진행 중 · '+pct+'%';
+    detail.textContent=q.title+' · '+q.progress+'/'+q.goal+(q.type==='distance'?'km':q.type==='safe'?'초':q.type==='items'?'개':'명');
+    bar.style.width=pct+'%';if(cancel)cancel.disabled=false;
+  }
+  function openDialog(person){
+    selectedPerson=person;
+    if(!state.talked.includes(person.id)){state.talked.push(person.id);save();}
+    $('residentDialogName').textContent=person.name+' · '+person.role;
+    $('residentDialogAvatar').textContent=person.avatar;
+    $('residentDialogText').textContent=person.hello;
+    $('residentDialogQuest').textContent=person.quest;
+    $('residentDialogReward').textContent='보상: '+person.reward.toLocaleString('ko-KR')+'원 + '+person.coins+' 코인';
+    const accept=$('residentAcceptQuest');
+    const already=!!state.active;
+    accept.disabled=already;
+    accept.textContent=already?'진행 중인 의뢰가 있습니다':'의뢰 수락';
+    $('residentDialogModal').classList.add('show');
+    renderStats();renderDirectory();
+    toast(person.name+' 주민과 대화했습니다!');
+  }
+  function acceptQuest(){
+    if(!selectedPerson||state.active)return;
+    const p=selectedPerson;
+    state.active={personId:p.id,title:p.quest,type:p.type,goal:p.goal,progress:0,reward:p.reward,coins:p.coins};
+    if(p.type==='talk')state.active.progress=0;
+    if(p.type==='distance')lastDistance=parseKm($('distRemaining')?.textContent);
+    safeSeconds=0;
+    save();renderStats();$('residentDialogModal').classList.remove('show');
+    toast('📨 '+p.name+'의 의뢰를 시작했습니다!');
+  }
+  function completeQuest(){
+    const q=state.active;if(!q)return;
+    setMoney(readNum('hudMoneyKRW')+q.reward);
+    setCoins(readNum('hudCoins')+q.coins);
+    state.completed++;state.active=null;save();renderStats();renderDirectory();
+    toast('🎉 주민 의뢰 완료! '+q.reward.toLocaleString('ko-KR')+'원과 '+q.coins+' 코인 획득!');
+  }
+  function updateQuest(dt){
+    const q=state.active;if(!q)return;
+    if(q.type==='talk'){
+      const n=state.talked.length;
+      q.progress=Math.min(q.goal,Math.max(0,n-(q.personId && state.talked.includes(q.personId)?1:0)));
+    } else if(q.type==='distance'){
+      const now=parseKm($('distRemaining')?.textContent);
+      if(now!==null&&lastDistance!==null&&now<lastDistance){q.progress=Math.min(q.goal,q.progress+(lastDistance-now));}
+      if(now!==null)lastDistance=now;
+    } else if(q.type==='items'){
+      const nowItems = readNum('hudCoins');
+      if(lastItems===null)lastItems=nowItems;
+      if(nowItems>lastItems)q.progress=Math.min(q.goal,q.progress+(nowItems-lastItems));
+      lastItems=nowItems;
+    } else if(q.type==='safe'){
+      const speed=readNum('speedoDigitalValue');
+      if(isDriving()&&speed>0&&speed<=100)safeSeconds+=dt;
+      q.progress=Math.min(q.goal,Math.floor(safeSeconds));
+    }
+    if(q.progress>=q.goal){completeQuest();return;}
+    renderQuest();save();
+  }
+  function openSystem(){
+    renderStats();renderDirectory();$('residentSystemModal').classList.add('show');
+  }
+  function closeModals(){
+    $('residentSystemModal').classList.remove('show');
+    $('residentDialogModal').classList.remove('show');
+  }
+  $('openResidentSystemBtn')?.addEventListener('click',openSystem);
+  $('residentSystemClose')?.addEventListener('click',()=> $('residentSystemModal').classList.remove('show'));
+  $('residentSystemDone')?.addEventListener('click',()=> $('residentSystemModal').classList.remove('show'));
+  $('residentDialogClose')?.addEventListener('click',()=> $('residentDialogModal').classList.remove('show'));
+  $('residentDialogBack')?.addEventListener('click',()=> $('residentDialogModal').classList.remove('show'));
+  $('residentAcceptQuest')?.addEventListener('click',acceptQuest);
+  $('residentQuestCancel')?.addEventListener('click',()=>{
+    if(!state.active)return;
+    if(confirm('진행 중인 주민 의뢰를 포기할까요?')){state.active=null;save();renderStats();toast('의뢰를 포기했습니다.');}
+  });
+  $('residentSystemModal')?.addEventListener('click',e=>{if(e.target===$('residentSystemModal'))$('residentSystemModal').classList.remove('show');});
+  $('residentDialogModal')?.addEventListener('click',e=>{if(e.target===$('residentDialogModal'))$('residentDialogModal').classList.remove('show');});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModals();});
+
+  // 1.5초 주기 경량 체크 (매 프레임 rAF + localStorage 저장으로 인한 랙 제거)
+  renderStats();renderDirectory();
+  window.addEventListener('storage',e=>{if(e.key===SAVE_KEY){try{state={...state,...JSON.parse(e.newValue||'{}')};renderStats();renderDirectory();}catch(_){}}});
+  setInterval(()=>{
+    if(!isDriving()) return;
+    phaseElapsed+=1.5;
+    if(phaseElapsed>=90){phaseElapsed=0;phaseIndex=(phaseIndex+1)%phases.length;renderStats();}
+    if(state.active) updateQuest(1.5);
+  }, 1500);
+})();
+</script>
+
+
+<script id="highway-driving-collection-system">
+(() => {
+  'use strict';
+  if (window.__highwayDrivingCollectionReady) return;
+  window.__highwayDrivingCollectionReady = true;
+  const $ = id => document.getElementById(id);
+  const KEY = 'highway_driving_collection_v1';
+  const defs = [
+    {id:'first_run',name:'첫 완주',desc:'노선 1회 완주',test:s=>s.runs>=1,icon:'🏁'},
+    {id:'runs_5',name:'꾸준한 운전자',desc:'노선 5회 완주',test:s=>s.runs>=5,icon:'🚗'},
+    {id:'distance_100',name:'100km 주행',desc:'누적 100km 달성',test:s=>s.distance>=100,icon:'🛣️'},
+    {id:'distance_500',name:'장거리 여행가',desc:'누적 500km 달성',test:s=>s.distance>=500,icon:'🌍'},
+    {id:'safe_5',name:'안전 운전 습관',desc:'안전 운전 5분 달성',test:s=>s.safeSeconds>=300,icon:'🛡️'},
+    {id:'routes_3',name:'전국 누비기',desc:'서로 다른 노선 3개 완주',test:s=>s.routes.length>=3,icon:'🗺️'},
+    {id:'distance_1000',name:'하이웨이 마스터',desc:'누적 1,000km 달성',test:s=>s.distance>=1000,icon:'👑'}
+  ];
+  const titles = [
+    {id:'rookie',name:'초보 운전자',desc:'게임 시작 시 기본 지급',test:s=>true},
+    {id:'finisher',name:'첫 완주자',desc:'노선 1회 완주',test:s=>s.runs>=1},
+    {id:'road_trip',name:'로드 트립 전문가',desc:'누적 100km 주행',test:s=>s.distance>=100},
+    {id:'collector',name:'아이템 수집왕',desc:'도로 아이템 10개 획득',test:s=>s.items>=10},
+    {id:'safe_driver',name:'안전 운전왕',desc:'안전 운전 5분 달성',test:s=>s.safeSeconds>=300},
+    {id:'legend',name:'전설의 운전자',desc:'누적 1,000km 주행',test:s=>s.distance>=1000}
+  ];
+  let data = {runs:0,distance:0,longest:0,items:0,safeSeconds:0,routes:[],records:[],unlocked:[],equipped:'rookie',month:{}};
+  try { data = {...data,...JSON.parse(localStorage.getItem(KEY)||'{}')}; } catch(e) {}
+  if (!Array.isArray(data.routes)) data.routes=[];
+  if (!Array.isArray(data.records)) data.records=[];
+  if (!Array.isArray(data.unlocked)) data.unlocked=[];
+  if (!data.month || typeof data.month!=='object') data.month={};
+  const number = id => { const el=$(id); return el ? (parseFloat((el.textContent||'').replace(/,/g,'').match(/[\d.]+/)?.[0])||0) : 0; };
+  const remaining = () => { const el=$('distRemaining'); const m=(el?.textContent||'').replace(/,/g,'').match(/[\d.]+/); return m?Number(m[0]):null; };
+  const routeName = () => $('currentRouteTitle')?.textContent?.trim() || '알 수 없는 노선';
+  const stamp = () => new Date().toLocaleString('ko-KR');
+  const monthKey = () => {const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');};
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}}
+  function unlock(){
+    for(const a of defs) if(a.test(data)&&!data.unlocked.includes(a.id)){data.unlocked.push(a.id);notify('🏆 업적 달성: '+a.name);}
+    for(const t of titles) if(t.test(data)&&!data.unlocked.includes('title_'+t.id)){data.unlocked.push('title_'+t.id);notify('🎖️ 새 칭호 획득: '+t.name);}
+    save();
+  }
+  let toastTimer;
+  function notify(msg){let el=$('residentToast');if(!el){el=document.createElement('div');el.id='residentToast';document.body.appendChild(el);}el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600);}
+  function equip(id){if(!data.unlocked.includes('title_'+id)&&id!=='rookie')return;data.equipped=id;save();render();notify('칭호 장착: '+(titles.find(t=>t.id===id)?.name||'초보 운전자'));}
+  function render(){
+    const runs=$('recordTotalRuns');if(!runs)return;
+    $('recordTotalRuns').textContent=data.runs+'회';$('recordTotalDistance').textContent=data.distance.toFixed(1)+' km';$('recordLongestDistance').textContent=data.longest.toFixed(1)+' km';$('recordUniqueRoutes').textContent=data.routes.length+'개';
+    const achieved=defs.filter(a=>data.unlocked.includes(a.id));$('recordAchievementCount').textContent=achieved.length+' / '+defs.length+' 달성';
+    $('recordAchievements').innerHTML=defs.map(a=>{const ok=data.unlocked.includes(a.id);return `<div class="rounded-lg border ${ok?'border-emerald-400/40 bg-emerald-500/10':'border-slate-700 bg-slate-900/70'} p-3"><div class="font-black ${ok?'text-emerald-200':'text-slate-400'}">${a.icon} ${a.name} ${ok?'✓':'🔒'}</div><div class="text-[10px] text-slate-500 mt-1">${a.desc}</div></div>`;}).join('');
+    $('recordEquippedTitle').textContent=titles.find(t=>t.id===data.equipped)?.name||'초보 운전자';
+    $('recordTitles').innerHTML=titles.map(t=>{const ok=t.id==='rookie'||data.unlocked.includes('title_'+t.id);return `<div class="rounded-lg border ${ok?'border-amber-400/35 bg-slate-900':'border-slate-700 bg-slate-900/50'} p-3"><div class="font-black ${ok?'text-amber-200':'text-slate-500'}">${ok?'🎖️':'🔒'} ${t.name}</div><div class="text-[10px] text-slate-500 mt-1">${t.desc}</div><button type="button" data-title="${t.id}" ${!ok?'disabled':''} class="mt-2 rounded-lg px-3 py-1.5 text-[10px] font-black ${data.equipped===t.id?'bg-emerald-700 text-white':'bg-slate-700 text-slate-200'}">${data.equipped===t.id?'장착 중':'장착하기'}</button></div>`;}).join('');
+    $('recordTitles').querySelectorAll('[data-title]').forEach(b=>b.addEventListener('click',()=>equip(b.dataset.title)));
+    const mk=monthKey(),m=data.month[mk]||{distance:0,runs:0};$('recordMonthDistance').textContent=(m.distance||0).toFixed(1)+' km';$('recordMonthRuns').textContent=(m.runs||0)+'회';
+    const chart=$('recordMonthlyChart');chart.innerHTML='';const keys=Object.keys(data.month).sort().slice(-6);const max=Math.max(1,...keys.map(k=>data.month[k]?.distance||0));for(const k of keys){const v=data.month[k]?.distance||0;const col=document.createElement('div');col.className='flex flex-col items-center justify-end gap-1 h-28';col.innerHTML=`<div class="w-full rounded-t bg-cyan-500/80" style="height:${Math.max(4,v/max*78)}px"></div><span class="text-[9px] text-slate-500">${k.slice(5)}</span>`;chart.appendChild(col);}
+    const rank=data.runs>=20?'전설의 운전자':data.runs>=10?'베테랑 운전자':data.runs>=5?'숙련 운전자':data.runs>=1?'일반 운전자':'초보 운전자';$('recordDriverRank').textContent=rank;$('recordNextRank').textContent=data.runs>=20?'최고 등급 달성!':`다음 등급까지 ${Math.max(0,(data.runs<1?1:data.runs<5?5:data.runs<10?10:20)-data.runs)}회 완주`;$('recordRankProgress').style.width=Math.min(100,(data.runs%5)/5*100)+'%';
+    $('drivingRecordsList').innerHTML=data.records.slice(0,15).map(r=>`<div class="rounded-lg border border-slate-700 bg-slate-800/70 p-3"><div class="flex justify-between gap-2"><strong class="text-sm text-white">${r.route}</strong><span class="text-[10px] text-slate-400">${r.date}</span></div><div class="text-xs text-cyan-200 mt-1">${r.distance.toFixed(1)} km 완주</div></div>`).join('')||'<div class="text-xs text-slate-500">아직 완주 기록이 없습니다. 첫 노선을 완주해 보세요!</div>';
+  }
+  function open(){render();$('drivingRecordsModal')?.classList.remove('hidden');$('drivingRecordsModal')?.classList.add('flex');}
+  function close(){$('drivingRecordsModal')?.classList.add('hidden');$('drivingRecordsModal')?.classList.remove('flex');}
+  $('openDrivingRecordsBtn')?.addEventListener('click',open);$('closeDrivingRecordsBtn')?.addEventListener('click',close);
+  $('drivingRecordsModal')?.addEventListener('click',e=>{if(e.target===$('drivingRecordsModal'))close();});
+  let lastRemain=remaining(),safe=0,finishLatch=false,tripDistance=0;
+  unlock();render();save();
+  // 1.5초 주기 경량 업데이트 (60fps 중복 DOM 파싱 제거)
+  setInterval(()=>{
+    const startOv = document.getElementById('startOverlay');
+    if (!startOv || !startOv.classList.contains('hidden')) return;
+    const rem=remaining();
+    if(rem!==null&&lastRemain!==null&&rem<lastRemain){const d=lastRemain-rem;if(d>0&&d<20){tripDistance+=d;data.distance+=d;const mk=monthKey();data.month[mk]??={distance:0,runs:0,xp:0};data.month[mk].distance+=d;}}
+    if(rem!==null&&lastRemain!==null&&rem>lastRemain+50&&!finishLatch){data.runs++;const route=routeName();if(!data.routes.includes(route))data.routes.push(route);const mk=monthKey();data.month[mk]??={distance:0,runs:0,xp:0};data.month[mk].runs++;data.longest=Math.max(data.longest,tripDistance);data.records.unshift({route,distance:tripDistance,date:stamp()});data.records=data.records.slice(0,40);tripDistance=0;finishLatch=true;notify('🏁 완주 기록이 주행 도감에 추가됐어요!');}
+    if(rem!==null&&lastRemain!==null&&rem<=10)finishLatch=false;
+    if(rem!==null)lastRemain=rem;
+    const speed=number('speedoDigitalValue');if(speed>0&&speed<=100)safe+=1.5;
+    data.safeSeconds=Math.max(data.safeSeconds,safe);
+    unlock();save();
+  }, 1500);
+})();
+</script>
+
+
+<!-- 실시간 고속도로 시간 칩 (불필요한 터널/뉴스 팝업 스팸 및 하단 오버레이 제거) -->
+<div id="highwayTimeChip">☀️ 낮 · 12:00</div>
+
+<!-- === 신규 수익 시스템 1: VIP 특송 · 고속도로 운송 의뢰소 === -->
+<div id="freightModal" class="hidden fixed inset-0 z-[10070] bg-black/85 backdrop-blur-md items-center justify-center p-4">
+  <div class="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-2xl border border-amber-300/45 bg-slate-950 p-5 shadow-2xl">
+    <div class="flex items-center justify-between gap-3 border-b border-amber-300/25 pb-3 mb-4">
+      <div>
+        <div class="text-[10px] tracking-[0.25em] text-amber-300 font-black">HIGHWAY VIP EXPRESS LOGISTICS</div>
+        <h2 class="text-xl font-black text-white">📦 VIP 특송 · 고속도로 운송 의뢰소</h2>
+        <p class="text-xs text-slate-400 mt-0.5">운송 계약을 수락하고 조건에 맞춰 고속도로를 주행하면 즉시 거액의 원화(₩)와 코인을 정산받습니다!</p>
+      </div>
+      <button id="closeFreightModalBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-2 text-sm font-bold text-white cursor-pointer">닫기</button>
+    </div>
+
+    <div id="freightActiveBox" class="rounded-xl border border-amber-300/35 bg-slate-900/90 p-3.5 mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-[10px] text-amber-300 font-black">현재 진행 중인 특송 계약</div>
+          <div id="freightActiveTitle" class="text-sm font-black text-white mt-0.5">진행 중인 계약 없음</div>
+          <div id="freightActiveDesc" class="text-[11px] text-slate-400 mt-0.5">아래에서 원하는 특송 의뢰를 선택해 수락하세요.</div>
+        </div>
+        <button id="cancelFreightBtn" type="button" class="hidden rounded-lg bg-slate-800 hover:bg-rose-900/60 border border-slate-700 px-3 py-1.5 text-xs font-bold text-rose-200 cursor-pointer">계약 포기</button>
+      </div>
+      <div class="mt-2.5 h-2 rounded-full bg-slate-800 overflow-hidden"><div id="freightActiveBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400" style="width:0%"></div></div>
+      <div class="flex justify-between text-[10px] text-slate-400 mt-1.5">
+        <span id="freightActiveProgressText">0.0 / 0.0 km</span>
+        <span id="freightCompletedCount" class="text-emerald-300 font-bold">누적 완료: 0건</span>
+      </div>
+    </div>
+
+    <div id="freightContractGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+  </div>
+</div>
+
+<!-- === 신규 수익 시스템 2: 고속도로 휴게소 · 물류 투자 센터 === -->
+<div id="investModal" class="hidden fixed inset-0 z-[10070] bg-black/85 backdrop-blur-md items-center justify-center p-4">
+  <div class="w-full max-w-4xl max-h-[88vh] overflow-y-auto rounded-2xl border border-emerald-400/45 bg-slate-950 p-5 shadow-2xl">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-400/25 pb-3 mb-4">
+      <div>
+        <div class="text-[10px] tracking-[0.25em] text-emerald-300 font-black">HIGHWAY INFRASTRUCTURE EXCHANGE</div>
+        <h2 class="text-xl font-black text-white">📈 고속도로 휴게소 · 물류 투자 센터</h2>
+        <p class="text-xs text-slate-400 mt-0.5">고속도로 휴게소·충전망·물류 지분을 매수하면 20초마다 변동되는 시세 차익과 함께, 주행 3km마다 실시간 배당금이 자동 입금됩니다!</p>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <div class="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-arcade text-xs font-bold">₩ <span id="investCashDisplay">500,000원</span></div>
+        <button id="closeInvestModalBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-2 text-sm font-bold text-white cursor-pointer">닫기</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+      <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-3">
+        <div class="text-[10px] text-slate-400">총 투자 평가액</div>
+        <strong id="investPortfolioVal" class="text-lg font-arcade text-amber-200">0원</strong>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-3">
+        <div class="text-[10px] text-slate-400">3km 주행당 자동 배당금</div>
+        <strong id="investDividendRate" class="text-lg font-arcade text-emerald-300">+0원 / 3km</strong>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-3">
+        <div class="text-[10px] text-slate-400">누적 배당 수익</div>
+        <strong id="investTotalDividend" class="text-lg font-arcade text-cyan-300">0원</strong>
+      </div>
+    </div>
+
+    <div id="investAssetGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+  </div>
+</div>
+
+<script id="income-systems-pack">
+(() => {
+  'use strict';
+  if (window.__highwayIncomeSystemsReady) return;
+  window.__highwayIncomeSystemsReady = true;
+
+  const $ = (id) => document.getElementById(id);
+  const FREIGHT_KEY = 'highway_vip_freight_v1';
+  const INVEST_KEY = 'highway_infra_invest_v1';
+
+  const CONTRACTS = [
+    { id: 'chip',     icon: '💾', name: '긴급 반도체 웨이퍼 특송',   distKm: 6,  rewardKRW: 180000, rewardCoins: 40,  rule: 'noCrash',     ruleText: '무사고 조건 · 6km 주행' },
+    { id: 'vip',      icon: '💎', name: 'VIP 공항 리무진 에스코트',  distKm: 10, rewardKRW: 280000, rewardCoins: 65,  rule: 'noViolation', ruleText: '무단속(과속·황색선 금지) · 10km' },
+    { id: 'blood',    icon: '🚑', name: '초고속 긴급 혈액 수송',     distKm: 8,  rewardKRW: 260000, rewardCoins: 55,  rule: 'highSpeed',   ruleText: '135km/h 이상 고속 구간 누적 8km' },
+    { id: 'cargo',    icon: '🚚', name: '전국 물류 장거리 릴레이',   distKm: 18, rewardKRW: 450000, rewardCoins: 110, rule: 'any',         ruleText: '조건 제한 없음 · 누적 18km 완주' },
+    { id: 'gold',     icon: '👑', name: '전설의 무사고 골드 호송',   distKm: 14, rewardKRW: 650000, rewardCoins: 160, rule: 'perfect',     ruleText: '무사고 + 무단속 완벽 주행 · 14km' }
+  ];
+
+  const ASSETS = [
+    { id: 'deokpyeong', icon: '🏪', name: '덕평 자연휴게소 지분',       basePrice: 200000,  divPer3Km: 11000, desc: '영동고속도로 대표 명품 휴게소 지분' },
+    { id: 'haengdam',   icon: '🌊', name: '행담도 서해대교 휴게소',     basePrice: 450000,  divPer3Km: 26000, desc: '바다 위 전망대 휴게소 상권 지분' },
+    { id: 'ev_grid',    icon: '⚡', name: '전국 EV 초급속 충전망',      basePrice: 800000,  divPer3Km: 48000, desc: '고속도로 전기차 초고속 충전 인프라' },
+    { id: 'gyeongbu',   icon: '🚚', name: '경부 고속물류 터미널',       basePrice: 1400000, divPer3Km: 88000, desc: '서울-부산 핵심 화물 환승 물류 거점' },
+    { id: 'hipass',     icon: '🛣️', name: '스마트 하이패스 운영사',     basePrice: 2200000, divPer3Km: 145000, desc: '전국 다차로 하이패스 정산 시스템 지분' },
+    { id: 'lux_fund',   icon: '🏙️', name: '럭셔리 모빌리티 국토 펀드',  basePrice: 3500000, divPer3Km: 240000, desc: '프리미엄 고속도로·리조트 복합 배당 펀드' }
+  ];
+
+  let freightState = { active: null, completed: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(FREIGHT_KEY) || '{}');
+    freightState = { ...freightState, ...saved };
+  } catch {}
+
+  let investState = { holdings: {}, totalDividend: 0, prices: {}, prevPrices: {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem(INVEST_KEY) || '{}');
+    investState = { ...investState, ...saved };
+  } catch {}
+  if (!investState.holdings) investState.holdings = {};
+  if (!investState.prices) investState.prices = {};
+  if (!investState.prevPrices) investState.prevPrices = {};
+  ASSETS.forEach((a) => {
+    if (!Number.isFinite(investState.prices[a.id])) investState.prices[a.id] = a.basePrice;
+    if (!Number.isFinite(investState.prevPrices[a.id])) investState.prevPrices[a.id] = a.basePrice;
+  });
+  let dividendDistAccum = 0;
+  let lastFreightSaveAt = 0;
+  let lastFreightHudAt = 0;
+
+  function saveFreight() { try { localStorage.setItem(FREIGHT_KEY, JSON.stringify(freightState)); } catch {} }
+  function saveInvest() { try { localStorage.setItem(INVEST_KEY, JSON.stringify(investState)); } catch {} }
+  function fmtKRW(n) { return `${Math.max(0, Math.floor(Number(n) || 0)).toLocaleString('ko-KR')}원`; }
+  function getMoney() {
+    if (window.HighwayEconomyBridge) return window.HighwayEconomyBridge.getMoneyKRW();
+    const el = $('hudMoneyKRW');
+    return el ? Number((el.textContent || '').replace(/[^0-9]/g, '')) || 0 : 0;
+  }
+  function addMoney(amt, asSession = true) {
+    if (window.HighwayEconomyBridge) window.HighwayEconomyBridge.addMoneyKRW(amt, asSession);
+  }
+  function spendMoney(amt) {
+    if (window.HighwayEconomyBridge) return window.HighwayEconomyBridge.spendMoneyKRW(amt);
+    return false;
+  }
+  function notify(msg, ms = 2600) {
+    if (window.HighwayEconomyBridge?.showToast) window.HighwayEconomyBridge.showToast(msg, ms);
+    const toast = $('residentToast');
+    if (toast) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toast.__incTimer);
+      toast.__incTimer = setTimeout(() => toast.classList.remove('show'), ms);
+    }
+  }
+
+  function updateFreightLiveHud() {
+    const hud = $('freightLiveHud');
+    const act = freightState.active;
+    if (!hud) return;
+    if (!act) {
+      hud.classList.add('hidden');
+      return;
+    }
+    hud.classList.remove('hidden');
+    const pct = Math.min(100, Math.round((act.progressKm / Math.max(0.1, act.distKm)) * 100));
+    if ($('freightHudTitle')) $('freightHudTitle').textContent = `${act.icon} ${act.name}`;
+    if ($('freightHudReward')) $('freightHudReward').textContent = `+${fmtKRW(act.rewardKRW)}`;
+    if ($('freightHudBar')) $('freightHudBar').style.width = `${pct}%`;
+    if ($('freightHudStatus')) $('freightHudStatus').textContent = `${act.progressKm.toFixed(1)} / ${act.distKm} km (${pct}%) · ${act.ruleText}`;
+  }
+
+  function renderFreightModal() {
+    const act = freightState.active;
+    const pct = act ? Math.min(100, Math.round((act.progressKm / Math.max(0.1, act.distKm)) * 100)) : 0;
+    if ($('freightActiveTitle')) $('freightActiveTitle').textContent = act ? `${act.icon} ${act.name} (보상 ${fmtKRW(act.rewardKRW)} + ${act.rewardCoins}코인)` : '진행 중인 계약 없음';
+    if ($('freightActiveDesc')) $('freightActiveDesc').textContent = act ? act.ruleText : '아래에서 원하는 특송 의뢰를 선택해 수락하세요.';
+    if ($('freightActiveBar')) $('freightActiveBar').style.width = `${pct}%`;
+    if ($('freightActiveProgressText')) $('freightActiveProgressText').textContent = act ? `${act.progressKm.toFixed(1)} / ${act.distKm} km (${pct}%)` : '0.0 / 0.0 km';
+    if ($('freightCompletedCount')) $('freightCompletedCount').textContent = `누적 완료: ${freightState.completed}건`;
+    $('cancelFreightBtn')?.classList.toggle('hidden', !act);
+
+    const grid = $('freightContractGrid');
+    if (!grid) return;
+    grid.innerHTML = CONTRACTS.map((c) => {
+      const isCurrent = act && act.id === c.id;
+      return `
+        <div class="rounded-xl border p-3.5 flex flex-col gap-2 ${isCurrent ? 'border-amber-300 bg-amber-950/25' : 'border-slate-800 bg-slate-900/85 hover:border-amber-300/40'}">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-black text-sm text-white">${c.icon} ${c.name}</div>
+            <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-300/35 text-[10px] font-black">${c.distKm}km</span>
+          </div>
+          <div class="text-xs text-slate-300">${c.ruleText}</div>
+          <div class="text-xs font-arcade font-bold text-emerald-300">보상: +${fmtKRW(c.rewardKRW)} · +${c.rewardCoins}코인</div>
+          <button type="button" data-accept-freight="${c.id}" ${act ? 'disabled' : ''} class="mt-1 py-2 rounded-lg text-xs font-black cursor-pointer transition ${isCurrent ? 'bg-amber-500/30 text-amber-200' : act ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-slate-950'}">${isCurrent ? '진행 중' : act ? '다른 계약 진행 중' : '특송 계약 수락'}</button>
+        </div>`;
+    }).join('');
+
+    grid.querySelectorAll('[data-accept-freight]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (freightState.active) return;
+        const c = CONTRACTS.find((x) => x.id === btn.dataset.acceptFreight);
+        if (!c) return;
+        freightState.active = { ...c, progressKm: 0 };
+        saveFreight();
+        renderFreightModal();
+        updateFreightLiveHud();
+        notify(`📦 [${c.name}] 계약 수락! 주행을 시작해 완료하세요.`);
+      });
+    });
+  }
+
+  function getTotalDividendPer3Km() {
+    return ASSETS.reduce((sum, a) => sum + (Number(investState.holdings[a.id]) || 0) * a.divPer3Km, 0);
+  }
+
+  function renderInvestModal() {
+    const cash = getMoney();
+    let portfolioVal = 0;
+    ASSETS.forEach((a) => {
+      const qty = Number(investState.holdings[a.id]) || 0;
+      portfolioVal += qty * (investState.prices[a.id] || a.basePrice);
+    });
+    if ($('investCashDisplay')) $('investCashDisplay').textContent = fmtKRW(cash);
+    if ($('investPortfolioVal')) $('investPortfolioVal').textContent = fmtKRW(portfolioVal);
+    if ($('investDividendRate')) $('investDividendRate').textContent = `+${fmtKRW(getTotalDividendPer3Km())} / 3km`;
+    if ($('investTotalDividend')) $('investTotalDividend').textContent = fmtKRW(investState.totalDividend);
+
+    const grid = $('investAssetGrid');
+    if (!grid) return;
+    grid.innerHTML = ASSETS.map((a) => {
+      const qty = Number(investState.holdings[a.id]) || 0;
+      const price = Math.round(investState.prices[a.id] || a.basePrice);
+      const prev = Math.round(investState.prevPrices[a.id] || a.basePrice);
+      const diffPct = prev > 0 ? ((price - prev) / prev) * 100 : 0;
+      const trendCls = diffPct > 0.1 ? 'text-rose-300' : diffPct < -0.1 ? 'text-sky-300' : 'text-slate-400';
+      const trendStr = diffPct > 0.1 ? `▲ +${diffPct.toFixed(1)}%` : diffPct < -0.1 ? `▼ ${diffPct.toFixed(1)}%` : '━ 0.0%';
+      return `
+        <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="font-black text-sm text-white">${a.icon} ${a.name}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${a.desc}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-amber-200 text-[10px] font-black shrink-0">보유 ${qty}주</span>
+          </div>
+          <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-800">
+            <span class="font-arcade font-bold text-white">현재가 ${fmtKRW(price)}</span>
+            <span class="font-bold text-[11px] ${trendCls}">${trendStr}</span>
+          </div>
+          <div class="text-[11px] text-emerald-300 font-bold">배당: 1주당 +${fmtKRW(a.divPer3Km)} (3km 주행마다 자동 입금)</div>
+          <div class="grid grid-cols-2 gap-2 mt-1">
+            <button type="button" data-buy-asset="${a.id}" class="py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-110 text-white font-black text-xs cursor-pointer">1주 매수</button>
+            <button type="button" data-sell-asset="${a.id}" ${qty <= 0 ? 'disabled' : ''} class="py-2 rounded-lg text-xs font-black cursor-pointer ${qty > 0 ? 'bg-slate-800 hover:bg-slate-700 border border-amber-300/35 text-amber-200' : 'bg-slate-900 text-slate-600 cursor-not-allowed'}">1주 매도</button>
+          </div>
+        </div>`;
+    }).join('');
+
+    grid.querySelectorAll('[data-buy-asset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const a = ASSETS.find((x) => x.id === btn.dataset.buyAsset);
+        if (!a) return;
+        const price = Math.round(investState.prices[a.id] || a.basePrice);
+        if (!spendMoney(price)) {
+          alert(`보유 현금이 부족합니다!\n필요 금액: ${fmtKRW(price)} / 현재 현금: ${fmtKRW(getMoney())}`);
+          return;
+        }
+        investState.holdings[a.id] = (Number(investState.holdings[a.id]) || 0) + 1;
+        saveInvest();
+        renderInvestModal();
+        notify(`📈 [${a.name}] 1주 매수 완료! (${fmtKRW(price)})`);
+      });
+    });
+
+    grid.querySelectorAll('[data-sell-asset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const a = ASSETS.find((x) => x.id === btn.dataset.sellAsset);
+        if (!a) return;
+        const qty = Number(investState.holdings[a.id]) || 0;
+        if (qty <= 0) return;
+        const price = Math.round(investState.prices[a.id] || a.basePrice);
+        investState.holdings[a.id] = qty - 1;
+        addMoney(price, false);
+        saveInvest();
+        renderInvestModal();
+        notify(`💰 [${a.name}] 1주 매도 완료! (+${fmtKRW(price)})`);
+      });
+    });
+  }
+
+  // 20초마다 휴게소·물류 자산 실시간 시세 변동
+  setInterval(() => {
+    ASSETS.forEach((a) => {
+      const cur = investState.prices[a.id] || a.basePrice;
+      investState.prevPrices[a.id] = cur;
+      const drift = (Math.random() - 0.48) * 0.12;
+      const next = Math.round(Math.max(a.basePrice * 0.82, Math.min(a.basePrice * 1.28, cur * (1 + drift))) / 1000) * 1000;
+      investState.prices[a.id] = next;
+    });
+    saveInvest();
+    const modal = $('investModal');
+    if (modal && !modal.classList.contains('hidden')) renderInvestModal();
+  }, 20000);
+
+  function openFreight() { renderFreightModal(); $('freightModal')?.classList.remove('hidden'); $('freightModal')?.classList.add('flex'); }
+  function closeFreight() { $('freightModal')?.classList.add('hidden'); $('freightModal')?.classList.remove('flex'); }
+  function openInvest() { renderInvestModal(); $('investModal')?.classList.remove('hidden'); $('investModal')?.classList.add('flex'); }
+  function closeInvest() { $('investModal')?.classList.add('hidden'); $('investModal')?.classList.remove('flex'); }
+
+  ['openFreightModalBtn', 'openFreightStartBtn'].forEach((id) => $(id)?.addEventListener('click', openFreight));
+  ['openInvestModalBtn', 'openInvestStartBtn'].forEach((id) => $(id)?.addEventListener('click', openInvest));
+  $('closeFreightModalBtn')?.addEventListener('click', closeFreight);
+  $('closeInvestModalBtn')?.addEventListener('click', closeInvest);
+  $('freightModal')?.addEventListener('click', (e) => { if (e.target === $('freightModal')) closeFreight(); });
+  $('investModal')?.addEventListener('click', (e) => { if (e.target === $('investModal')) closeInvest(); });
+  $('cancelFreightBtn')?.addEventListener('click', () => {
+    if (!freightState.active) return;
+    freightState.active = null;
+    saveFreight();
+    renderFreightModal();
+    updateFreightLiveHud();
+    notify('📦 진행 중인 VIP 특송 계약을 포기했습니다.');
+  });
+
+  window.HighwayIncomeSystems = {
+    onDriveTick(kmGained, speedKmh) {
+      if (!Number.isFinite(kmGained) || kmGained <= 0) return;
+
+      // 1) VIP 특송 진행도 누적
+      const act = freightState.active;
+      if (act) {
+        const eligible = act.rule === 'highSpeed' ? (speedKmh >= 135) : true;
+        if (eligible) {
+          act.progressKm += kmGained;
+          if (act.progressKm >= act.distKm) {
+            const rewardKRW = act.rewardKRW;
+            const rewardCoins = act.rewardCoins;
+            const doneName = act.name;
+            freightState.completed += 1;
+            freightState.active = null;
+            saveFreight();
+            addMoney(rewardKRW, true);
+            window.HighwayBridge?.addCoins?.(rewardCoins);
+            window.HighwayBridge?.playSfx?.('victory');
+            notify(`🎉 VIP 특송 완료 [${doneName}]! +${fmtKRW(rewardKRW)} · +${rewardCoins}코인 지급!`, 3600);
+          } else {
+            const nowMs = performance.now();
+            if (nowMs - lastFreightSaveAt > 3000) {
+              lastFreightSaveAt = nowMs;
+              saveFreight();
+            }
+          }
+          const nowHud = performance.now();
+          if (nowHud - lastFreightHudAt > 250 || !freightState.active) {
+            lastFreightHudAt = nowHud;
+            updateFreightLiveHud();
+          }
+        }
+      }
+
+      // 2) 휴게소·물류 투자 지분 실시간 배당 (주행 3km마다 자동 정산)
+      const divRate = getTotalDividendPer3Km();
+      if (divRate > 0) {
+        dividendDistAccum += kmGained;
+        if (dividendDistAccum >= 3.0) {
+          const payouts = Math.floor(dividendDistAccum / 3.0);
+          dividendDistAccum -= payouts * 3.0;
+          const totalPay = payouts * divRate;
+          investState.totalDividend += totalPay;
+          saveInvest();
+          addMoney(totalPay, true);
+          notify(`📈 휴게소·물류 투자 배당금 자동 입금! +${fmtKRW(totalPay)}`, 2400);
+        }
+      }
+    },
+
+    onCrash() {
+      const act = freightState.active;
+      if (!act) return;
+      if (act.rule === 'noCrash' || act.rule === 'perfect') {
+        notify(`💥 사고 발생으로 [${act.name}] 특송 계약이 취소되었습니다!`, 3000);
+        freightState.active = null;
+        saveFreight();
+        updateFreightLiveHud();
+      }
+    },
+
+    onViolation() {
+      const act = freightState.active;
+      if (!act) return;
+      if (act.rule === 'noViolation' || act.rule === 'perfect') {
+        notify(`🚨 도로교통법 위반으로 [${act.name}] 특송 계약이 취소되었습니다!`, 3000);
+        freightState.active = null;
+        saveFreight();
+        updateFreightLiveHud();
+      }
+    }
+  };
+
+  updateFreightLiveHud();
+})();
+</script>
+
+<!-- === 하루 1회 데일리 럭키 룰렛 모달 === -->
+<div id="dailyRouletteModal" class="hidden fixed inset-0 z-[10075] bg-black/85 backdrop-blur-md items-center justify-center p-4">
+  <div class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-amber-300/50 bg-slate-950 p-5 shadow-2xl">
+    <div class="flex items-center justify-between gap-3 border-b border-amber-300/25 pb-3 mb-4">
+      <div>
+        <div class="text-[10px] tracking-[0.26em] text-amber-300 font-black">DAILY LUCKY WHEEL · 1 SPIN PER DAY</div>
+        <h2 class="text-xl font-black text-white">🎰 데일리 럭키 룰렛 (하루 1회)</h2>
+        <p class="text-xs text-slate-400 mt-0.5">매일 자정에 1회 무료 기회 초기화! 최대 100만원 + 300코인 잭팟에 도전하세요.</p>
+      </div>
+      <button id="closeRouletteModalBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-2 text-sm font-bold text-white cursor-pointer">닫기</button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+      <div class="md:col-span-7 flex flex-col items-center gap-3">
+        <div class="relative flex items-center justify-center">
+          <div style="position:absolute;top:-10px;left:50%;transform:translateX(-50%);z-index:5;width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:24px solid #fbbf24;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.8));"></div>
+          <canvas id="dailyRouletteCanvas" width="320" height="320" class="w-[270px] h-[270px] sm:w-[300px] sm:h-[300px] rounded-full shadow-2xl"></canvas>
+        </div>
+        <button id="spinDailyRouletteBtn" type="button" class="w-full max-w-[280px] py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-sm shadow-xl cursor-pointer transition">🎰 오늘의 룰렛 돌리기 (1일 1회)</button>
+        <div id="rouletteStatusText" class="text-xs font-bold text-amber-200 text-center">오늘 1회 무료 참여 가능!</div>
+      </div>
+
+      <div class="md:col-span-5 flex flex-col gap-2">
+        <div class="rounded-xl border border-amber-300/30 bg-slate-900/90 p-3">
+          <div class="text-xs font-black text-amber-200 mb-2">🎁 룰렛 보상 & 당첨 확률</div>
+          <div id="rouletteOddsList" class="space-y-1.5 text-[11px]"></div>
+        </div>
+        <div id="rouletteResultBox" class="hidden rounded-xl border border-emerald-400/50 bg-emerald-950/35 p-3 text-center">
+          <div class="text-[10px] font-black tracking-widest text-emerald-300">CONGRATULATIONS!</div>
+          <div id="rouletteResultText" class="text-base font-black text-white mt-1">당첨!</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="daily-roulette-system">
+(() => {
+  'use strict';
+  if (window.__dailyRouletteReady) return;
+  window.__dailyRouletteReady = true;
+
+  const $ = (id) => document.getElementById(id);
+  const STORAGE_KEY = 'highway_daily_roulette_v1';
+
+  const SEGMENTS = [
+    { label: '5만원',        full: '💵 현금 50,000원',               weight: 24, color: '#1e3a5f', krw: 50000,   coins: 0,   fuel: 0 },
+    { label: '80코인',       full: '🪙 80 코인',                     weight: 20, color: '#312e81', krw: 0,       coins: 80,  fuel: 0 },
+    { label: '15만원',       full: '💵 현금 150,000원',              weight: 16, color: '#065f46', krw: 150000,  coins: 0,   fuel: 0 },
+    { label: '200코인',      full: '🪙 200 코인',                    weight: 14, color: '#7c2d12', krw: 0,       coins: 200, fuel: 0 },
+    { label: '연료+10만',    full: '⛽ 연료통 +2개 & 100,000원',     weight: 10, color: '#0f766e', krw: 100000,  coins: 0,   fuel: 2 },
+    { label: '35만원',       full: '💎 현금 350,000원',              weight: 8,  color: '#4c1d95', krw: 350000,  coins: 0,   fuel: 0 },
+    { label: '500코인',      full: '🪙 대박 500 코인',               weight: 5,  color: '#9f1239', krw: 0,       coins: 500, fuel: 0 },
+    { label: '👑 잭팟!',     full: '👑 JACKPOT 1,000,000원 + 300코인', weight: 3, color: '#b45309', krw: 1000000, coins: 300, fuel: 0 }
+  ];
+
+  let currentAngle = 0;
+  let isSpinning = false;
+  let audioCtx = null;
+
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function loadState() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch { return {}; }
+  }
+  function saveState(obj) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); } catch {}
+  }
+  function hasSpunToday() {
+    return loadState().lastDate === todayKey();
+  }
+
+  function playTick() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(980, now);
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.035);
+    } catch {}
+  }
+
+  function drawWheel(angleRad) {
+    const canvas = $('dailyRouletteCanvas');
+    if (!canvas) return;
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = w * 0.45;
+    const n = SEGMENTS.length;
+    const arc = (Math.PI * 2) / n;
+
+    g.clearRect(0, 0, w, h);
+
+    // 외곽 골드 링
+    g.beginPath();
+    g.arc(cx, cy, r + 11, 0, Math.PI * 2);
+    g.fillStyle = '#0f172a';
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = '#f5d08a';
+    g.stroke();
+
+    // 8개 세그먼트
+    for (let i = 0; i < n; i++) {
+      const start = angleRad + i * arc;
+      const end = start + arc;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.arc(cx, cy, r, start, end);
+      g.closePath();
+      g.fillStyle = SEGMENTS[i].color;
+      g.fill();
+      g.strokeStyle = 'rgba(245, 208, 138, 0.55)';
+      g.lineWidth = 2;
+      g.stroke();
+
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(start + arc / 2);
+      g.textAlign = 'right';
+      g.textBaseline = 'middle';
+      g.fillStyle = i === n - 1 ? '#fef08a' : '#f8fafc';
+      g.font = '900 15px "Noto Sans KR", sans-serif';
+      g.fillText(SEGMENTS[i].label, r - 14, 0);
+      g.restore();
+    }
+
+    // 외곽 리벳 점 16개
+    for (let k = 0; k < 16; k++) {
+      const a = angleRad + (k / 16) * Math.PI * 2;
+      g.beginPath();
+      g.arc(cx + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5), 2.5, 0, Math.PI * 2);
+      g.fillStyle = k % 2 === 0 ? '#fef3c7' : '#38bdf8';
+      g.fill();
+    }
+
+    // 중앙 골드 허브
+    g.beginPath();
+    g.arc(cx, cy, 26, 0, Math.PI * 2);
+    g.fillStyle = '#090e1a';
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = '#f5d08a';
+    g.stroke();
+    g.fillStyle = '#fef3c7';
+    g.font = '900 13px Orbitron, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('SPIN', cx, cy);
+  }
+
+  function renderOdds() {
+    const box = $('rouletteOddsList');
+    if (!box) return;
+    box.innerHTML = SEGMENTS.map((s) => `
+      <div class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-800">
+        <span class="text-slate-200 font-bold truncate">${s.full}</span>
+        <span class="text-amber-300 font-arcade font-bold shrink-0">${s.weight}%</span>
+      </div>
+    `).join('');
+  }
+
+  function syncUI() {
+    const spun = hasSpunToday();
+    const spinBtn = $('spinDailyRouletteBtn');
+    const status = $('rouletteStatusText');
+    const badge = $('rouletteStartBadge');
+    const saved = loadState();
+    if (badge) {
+      badge.textContent = spun ? '완료' : '1회';
+      badge.className = spun ? 'px-1.5 py-0.5 rounded-full bg-slate-900/60 text-slate-300 text-[9px]' : 'px-1.5 py-0.5 rounded-full bg-white/25 text-[9px]';
+    }
+    if (spinBtn) {
+      spinBtn.disabled = spun || isSpinning;
+      spinBtn.textContent = isSpinning ? '🎰 룰렛 회전 중...' : spun ? '✅ 오늘 참여 완료 (내일 자정 초기화)' : '🎰 오늘의 룰렛 돌리기 (1일 1회)';
+      spinBtn.style.opacity = (spun || isSpinning) ? '0.55' : '1';
+      spinBtn.style.cursor = (spun || isSpinning) ? 'not-allowed' : 'pointer';
+    }
+    if (status) {
+      if (spun && saved.lastPrize) {
+        status.textContent = `오늘 획득 보상: ${saved.lastPrize} · 내일 00:00에 다시 돌릴 수 있습니다.`;
+      } else {
+        status.textContent = '하루에 딱 1회 무료! 버튼을 눌러 행운을 시험해 보세요.';
+      }
+    }
+  }
+
+  function pickWeightedIndex() {
+    const total = SEGMENTS.reduce((sum, s) => sum + s.weight, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < SEGMENTS.length; i++) {
+      r -= SEGMENTS[i].weight;
+      if (r <= 0) return i;
+    }
+    return 0;
+  }
+
+  function spin() {
+    if (isSpinning || hasSpunToday()) return;
+    isSpinning = true;
+    $('rouletteResultBox')?.classList.add('hidden');
+    syncUI();
+
+    const winIdx = pickWeightedIndex();
+    const seg = SEGMENTS[winIdx];
+    const n = SEGMENTS.length;
+    const arc = (Math.PI * 2) / n;
+
+    // 상단 포인터 각도 = -PI/2. 당첨 칸 중앙이 -PI/2에 정확히 오도록 최종 각도 계산
+    const targetSegCenter = -Math.PI / 2 - (winIdx + 0.5) * arc;
+    const jitter = (Math.random() - 0.5) * arc * 0.55;
+    const extraTurns = (6 + Math.floor(Math.random() * 2)) * Math.PI * 2;
+    const startAngle = currentAngle;
+    const normalizedDelta = ((targetSegCenter + jitter - startAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const totalDelta = extraTurns + normalizedDelta;
+
+    const duration = 4200;
+    const startTime = performance.now();
+    let lastSlice = -1;
+
+    function frame(now) {
+      const t = Math.min(1, (now - startTime) / duration);
+      const ease = 1 - Math.pow(1 - t, 3.6);
+      currentAngle = startAngle + totalDelta * ease;
+      drawWheel(currentAngle);
+
+      const slice = Math.floor(((-Math.PI / 2 - currentAngle) % (Math.PI * 2) + Math.PI * 2) / arc) % n;
+      if (slice !== lastSlice) {
+        lastSlice = slice;
+        playTick();
+      }
+
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        isSpinning = false;
+        saveState({ lastDate: todayKey(), lastPrize: seg.full });
+        if (seg.krw > 0) window.HighwayEconomyBridge?.addMoneyKRW?.(seg.krw, false);
+        if (seg.coins > 0) window.HighwayBridge?.addCoins?.(seg.coins);
+        if (seg.fuel > 0) window.HighwayBridge?.addFuelPacks?.(seg.fuel);
+        window.HighwayBridge?.playSfx?.('victory');
+
+        if ($('rouletteResultText')) $('rouletteResultText').textContent = seg.full;
+        $('rouletteResultBox')?.classList.remove('hidden');
+        syncUI();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function openModal() {
+    renderOdds();
+    drawWheel(currentAngle);
+    syncUI();
+    $('dailyRouletteModal')?.classList.remove('hidden');
+    $('dailyRouletteModal')?.classList.add('flex');
+  }
+  function closeModal() {
+    if (isSpinning) return;
+    $('dailyRouletteModal')?.classList.add('hidden');
+    $('dailyRouletteModal')?.classList.remove('flex');
+  }
+
+  ['openRouletteStartBtn', 'openRouletteHubBtn'].forEach((id) => $(id)?.addEventListener('click', openModal));
+  $('closeRouletteModalBtn')?.addEventListener('click', closeModal);
+  $('spinDailyRouletteBtn')?.addEventListener('click', spin);
+  $('dailyRouletteModal')?.addEventListener('click', (e) => { if (e.target === $('dailyRouletteModal')) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+  drawWheel(currentAngle);
+  syncUI();
+})();
+</script>
+
+<script id="lux-header-hub-script">
+(() => {
+  'use strict';
+  const btn = document.getElementById('toggleLuxHubBtn');
+  const menu = document.getElementById('luxHubMenu');
+  if (!btn || !menu) return;
+
+  // header의 backdrop-filter 스태킹 컨텍스트 밖(body 최상단)으로 이동해 항상 최전면 표시
+  if (menu.parentElement !== document.body) {
+    document.body.appendChild(menu);
+  }
+
+  function positionMenu() {
+    const rect = btn.getBoundingClientRect();
+    const top = Math.min(window.innerHeight - 120, Math.max(8, rect.bottom + 8));
+    const right = Math.max(12, window.innerWidth - rect.right);
+    menu.style.top = `${top}px`;
+    menu.style.right = `${right}px`;
+  }
+
+  function toggleMenu(forceState) {
+    const shouldOpen = typeof forceState === 'boolean' ? forceState : !menu.classList.contains('open');
+    if (shouldOpen) {
+      positionMenu();
+      menu.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+    } else {
+      menu.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMenu();
+  });
+  menu.addEventListener('click', (e) => {
+    if (e.target.closest('button')) toggleMenu(false);
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.contains(e.target) && !btn.contains(e.target)) toggleMenu(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') toggleMenu(false);
+  });
+  window.addEventListener('resize', () => { if (menu.classList.contains('open')) positionMenu(); });
+  window.addEventListener('scroll', () => { if (menu.classList.contains('open')) positionMenu(); }, true);
+})();
+</script>
+
+</body>
+</html>
